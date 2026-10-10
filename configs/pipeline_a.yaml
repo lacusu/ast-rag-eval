@@ -1,0 +1,7 @@
+# Pipeline A - baseline semantic RAG (fixed-length character chunking)
+name: pipeline_a
+chunker:
+  type: character
+  chunk_size_tokens: 500
+  chunk_overlap_tokens: 50
+  separators: ["\n\n", "\n", " ", ""]

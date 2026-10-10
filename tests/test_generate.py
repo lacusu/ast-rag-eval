@@ -1,0 +1,78 @@
+"""Tests for the generation backends, especially the decode-time early stop."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tests.e2e.fakes import install_all
+
+install_all()
+
+from src.config import load_config          # noqa: E402
+from src.generate import (MLXGenerator, StubGenerator,  # noqa: E402
+                          _first_code_line, build_generator, build_prompt)
+
+
+def _cfg(**over):
+    cfg = load_config()
+    cfg["generation"].update(over)
+    return cfg
+
+
+# -- the early stop -----------------------------------------------------
+def test_streaming_stops_at_first_newline():
+    """The scripted stream holds 9 pieces and 3 newlines; we must stop at the first."""
+    gen = MLXGenerator(_cfg(backend="mlx", stop_at_newline=True))
+    gen.model.pieces_consumed = 0
+    out = gen.generate("def process_payment(self, payload")
+    assert out == "    result = service.process_payment(payload)"
+    assert gen.model.pieces_consumed == 4, (
+        f"expected to stop after 4 pieces, consumed {gen.model.pieces_consumed} "
+        "- the early stop is not firing, and the sweep will cost ~3x more"
+    )
+
+
+def test_whole_generation_consumes_everything_when_stop_disabled():
+    gen = MLXGenerator(_cfg(backend="mlx", stop_at_newline=False))
+    gen.model.pieces_consumed = 0
+    gen.generate("def process_invoice(self, payload")
+    assert gen.model.pieces_consumed == 9
+
+
+def test_output_is_always_a_single_line():
+    gen = MLXGenerator(_cfg(backend="mlx", stop_at_newline=False))
+    assert "\n" not in gen.generate("def process_ledger(self, payload")
+
+
+# -- output normalisation ----------------------------------------------
+def test_strips_markdown_fences():
+    assert _first_code_line("```python\nx = 1\n```") == "x = 1"
+
+
+def test_skips_leading_blank_lines():
+    assert _first_code_line("\n\n  y = 2\nz = 3") == "  y = 2"
+
+
+def test_empty_output():
+    assert _first_code_line("") == ""
+    assert _first_code_line("\n\n") == ""
+
+
+# -- factory and prompt -------------------------------------------------
+def test_backend_factory():
+    assert isinstance(build_generator(_cfg(backend="stub")), StubGenerator)
+    assert isinstance(build_generator(_cfg(backend="mlx")), MLXGenerator)
+    try:
+        build_generator(_cfg(backend="nonsense"))
+        raise AssertionError("should reject an unknown backend")
+    except ValueError:
+        pass
+
+
+def test_prompt_contains_context_and_prefix():
+    from src.chunkers.base import Chunk
+    c = Chunk(text="def helper(): pass", file_path="u.py", meta={"breadcrumb": "u.py"})
+    p = build_prompt([c], "import os\n", breadcrumbs=True)
+    assert "def helper(): pass" in p and "import os" in p and "u.py" in p

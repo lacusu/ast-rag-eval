@@ -1,0 +1,60 @@
+# Settings held IDENTICAL across both pipelines.
+# Anything in this file is a controlled variable and belongs in the
+# Methodology chapter's "held constant" table.
+
+dataset:
+  name: tianyang/repobench_python_v1.1
+  split: cross_file_first
+  sample_size: 2000
+  seed: 42
+
+tokenizer:
+  # Token footprint is the headline metric, so counts MUST come from the
+  # tokenizer of the model that actually consumes the context.
+  name: Qwen/Qwen2.5-Coder-7B-Instruct
+
+embedding:
+  name: jinaai/jina-embeddings-v2-base-code
+  device: mps           # "cpu" / "cuda" elsewhere
+  trust_remote_code: true
+  batch_size: 32
+  max_seq_length: 2048
+
+index:
+  backend: chroma
+  persist_dir: ./chroma
+  distance: cosine
+
+retrieval:
+  # The k-sweep. Both pipelines run every value, which is what lets you
+  # compare accuracy at MATCHED token budgets rather than matched k.
+  # Descoping later = delete entries from this list. Nothing else changes.
+  k_values: [1, 3, 5, 10, 20]
+
+generation:
+  backend: mlx                       # mlx | stub | openai
+  model: mlx-community/Qwen2.5-Coder-7B-Instruct-8bit
+  max_tokens: 64
+  temperature: 0.0                   # greedy; deterministic for fixed batch size
+  batch_size: 1                      # PIN THIS - determinism depends on it
+  # Real decode-time stop, not post-processing. The task needs ~15 tokens, so
+  # generating the full 64-token budget triples the decode cost of the sweep.
+  stop_at_newline: true
+  # CONTINGENCY ONLY - used when backend is "openai". Switching away from mlx
+  # changes D-001 and must be recorded in DECISIONS.md.
+  openai:
+    base_url: https://api.fireworks.ai/inference/v1
+    model: accounts/fireworks/models/qwen2p5-coder-7b-instruct
+    api_key_env: FIREWORKS_API_KEY
+
+chunking:
+  # Same token budget for both pipelines. This is the fairness anchor:
+  # pipeline B must not win simply by being allowed bigger chunks.
+  max_chunk_tokens: 500
+  # Prepended to EVERY chunk in BOTH pipelines, so the comparison isolates
+  # the chunk boundary rather than the metadata.
+  breadcrumbs: true
+
+run:
+  results_dir: ./results
+  checkpoint_every: 25

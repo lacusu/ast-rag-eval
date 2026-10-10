@@ -1,0 +1,16 @@
+# Pipeline B - proposed structure-aware RAG (recursive AST chunking)
+name: pipeline_b
+chunker:
+  type: ast
+  max_chunk_tokens: 500
+  # Nodes smaller than this are greedily merged with adjacent siblings.
+  # Without merging you get hundreds of 3-line chunks and retrieval degrades.
+  min_chunk_tokens: 80
+  # Node types treated as semantically self-contained units.
+  target_nodes:
+    - function_definition
+    - class_definition
+    - decorated_definition
+  # A node larger than max_chunk_tokens is split by descending into its
+  # children. If a leaf is still too large, fall back to line splitting.
+  recurse_on_oversize: true

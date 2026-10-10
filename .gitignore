@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+data/cache/
+data/repos/
+chroma/
+*.egg-info/
+.DS_Store
+.ipynb_checkpoints/
+# results/ is deliberately NOT ignored - it is thesis evidence
+_to_delete/
+thesis/figures/*.png
+
+.idea/

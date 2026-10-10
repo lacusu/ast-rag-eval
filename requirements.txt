@@ -1,0 +1,28 @@
+# Core
+datasets>=2.18.0
+transformers>=4.44.0
+pyyaml>=6.0
+numpy>=1.26
+pandas>=2.2
+tqdm>=4.66
+
+# Embeddings + vector store
+sentence-transformers>=3.0.0
+chromadb>=0.5.0
+
+# Chunking
+langchain-text-splitters>=0.2.0
+tree-sitter>=0.22.0
+tree-sitter-python>=0.21.0
+
+# Metrics + analysis
+rapidfuzz>=3.9.0
+scipy>=1.13
+matplotlib>=3.8
+
+# Local inference (Apple Silicon only)
+mlx-lm>=0.18.0 ; sys_platform == "darwin" and platform_machine == "arm64"
+
+# Contingency backend only - an OpenAI-compatible endpoint. Not used unless the
+# measured local throughput makes the full sweep infeasible (see DECISIONS.md D-006).
+openai>=1.40.0

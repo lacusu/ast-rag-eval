@@ -1,0 +1,52 @@
+==============================================================================
+END-TO-END DRY RUN  |  60 instances (large)
+  retrieval sweep k = [1, 3, 5, 10, 20]   generation sweep k = [1, 5, 20]
+==============================================================================
+
+[1] retrieval-only, full k-sweep (no LLM)
+    pipeline_a: 300 records -> pipeline_a.retrieval.jsonl
+    pipeline_b: 300 records -> pipeline_b.retrieval.jsonl
+
+[2] generation, k = [1, 5, 20]
+    pipeline_a: 180 records -> pipeline_a.jsonl
+    pipeline_b: 180 records -> pipeline_b.jsonl
+
+[3] resume check — re-running must add nothing
+    pipeline_a retrieval: 300 -> 300  [OK]
+    pipeline_a full     : 180 -> 180  [OK]
+    pipeline_b retrieval: 300 -> 300  [OK]
+    pipeline_b full     : 180 -> 180  [OK]
+
+[4] chunk statistics
+    pipeline_a: 360 chunks  mean 240 tk  syntactic validity 66.7%
+    pipeline_b: 600 chunks  mean 135 tk  syntactic validity 100.0%
+
+[5] summary — the shape the real results take
+
+  pipeline  k  n  context_tokens  retrieval_em  edit_similarity  ret_per_1k
+pipeline_a  1 60         165.900         0.967            0.989       5.827
+pipeline_a  3 60         779.717         1.000                —       1.283
+pipeline_a  5 60        1326.917         1.000            1.000       0.754
+pipeline_a 10 60        1440.450         1.000                —       0.694
+pipeline_a 20 60        1440.450         1.000            1.000       0.694
+pipeline_b  1 60          36.000         0.000            0.657       0.000
+pipeline_b  3 60         237.900         0.967                —       4.063
+pipeline_b  5 60         522.417         1.000            1.000       1.914
+pipeline_b 10 60        1346.450         1.000                —       0.743
+pipeline_b 20 60        1346.450         1.000            1.000       0.743
+
+[6] paired tests — retrieval exact match
+
+    k=1   n=60   diff(B-A)=-0.9667 [-1.0000,-0.9167]  McNemar p=0.0000
+    k=3   n=60   diff(B-A)=-0.0333 [-0.0833,+0.0000]  McNemar p=0.5000
+    k=5   n=60   diff(B-A)=+0.0000 [+0.0000,+0.0000]  McNemar p=1.0000
+    k=10  n=60   diff(B-A)=+0.0000 [+0.0000,+0.0000]  McNemar p=1.0000
+    k=20  n=60   diff(B-A)=+0.0000 [+0.0000,+0.0000]  McNemar p=1.0000
+
+[7] cost of the retrieval/generation split
+
+    naive design  : 600 LLM calls (every instance × pipeline × k)
+    this design   : 360 LLM calls + 240 retrieval-only records
+    LLM calls cut : 40%
+
+artifacts -> /home/claude/repo/validation/

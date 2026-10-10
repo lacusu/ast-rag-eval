@@ -1,0 +1,36 @@
+{
+  "pipeline_a": {
+    "n_chunks": 180,
+    "tokens_total": 43172,
+    "tokens_mean": 239.84444444444443,
+    "tokens_median": 142.0,
+    "tokens_std": 172.65247117394276,
+    "tokens_p10": 76.0,
+    "tokens_p90": 481.0,
+    "tokens_min": 62,
+    "tokens_max": 481,
+    "node_types": {
+      "text": 180
+    },
+    "syntax_n_valid": 120,
+    "syntax_validity_rate": 0.6666666666666666
+  },
+  "pipeline_b": {
+    "n_chunks": 300,
+    "tokens_total": 40352,
+    "tokens_mean": 134.50666666666666,
+    "tokens_median": 136.0,
+    "tokens_std": 86.98216266696421,
+    "tokens_p10": 36.0,
+    "tokens_p90": 277.0,
+    "tokens_min": 36,
+    "tokens_max": 277,
+    "node_types": {
+      "class_definition": 167,
+      "merged": 73,
+      "function_definition": 60
+    },
+    "syntax_n_valid": 300,
+    "syntax_validity_rate": 1.0
+  }
+}
