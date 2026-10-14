@@ -6,7 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.stats import _exact_binom_two_sided, bootstrap_ci, mcnemar, paired_bootstrap
+import numpy as np
+import pytest
+
+from src.stats import (_exact_binom_two_sided, bootstrap_ci, holm, mcnemar, noninferiority,
+                       paired_bootstrap)
 
 
 # -- exact binomial, checkable by hand ----------------------------------
@@ -79,3 +83,31 @@ def test_paired_bootstrap_is_deterministic():
 def test_bootstrap_ci_brackets_the_mean():
     r = bootstrap_ci([0.2, 0.4, 0.6, 0.8], n_resamples=500)
     assert r["ci_low"] <= r["mean"] <= r["ci_high"]
+
+
+# -- Holm (D-012) --------------------------------------------------------
+def test_holm_known_values():
+    # sorted 0.01, 0.02, 0.04 -> 0.03, 0.04, 0.04 (monotone), back in input order
+    assert holm([0.04, 0.01, 0.02]) == pytest.approx([0.04, 0.03, 0.04])
+
+
+def test_holm_caps_at_one_and_handles_empty():
+    assert holm([0.5, 0.9]) == [1.0, 1.0]
+    assert holm([]) == []
+
+
+# -- RQ3 non-inferiority (D-017) -------------------------------------------
+def test_noninferiority_passes_when_b_is_close_to_a():
+    rng = np.random.default_rng(0)
+    a = rng.uniform(0.2, 0.6, 2000)
+    b = a - 0.005 + rng.normal(0, 0.1, 2000)          # B 0.005 lower, well inside 0.02
+    r = noninferiority(a.tolist(), b.tolist(), margin=0.02, n_resamples=2000)
+    assert r["ci_low"] > -0.02 and r["p_value"] < 0.025
+
+
+def test_noninferiority_fails_when_b_is_beyond_the_margin():
+    rng = np.random.default_rng(0)
+    a = rng.uniform(0.2, 0.6, 2000)
+    b = a - 0.04 + rng.normal(0, 0.1, 2000)           # B 0.04 lower, outside 0.02
+    r = noninferiority(a.tolist(), b.tolist(), margin=0.02, n_resamples=2000)
+    assert r["ci_low"] < -0.02 and r["p_value"] > 0.5

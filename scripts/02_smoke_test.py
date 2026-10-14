@@ -19,11 +19,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.chunkers import build_chunker
 from src.chunkstats import summarise
 from src.config import load_config
-from src.data import context_snippets, gold_snippet, load_instances
+from src.data import context_paths, context_snippets, gold_snippet, load_instances
 from src.embed import Embedder
 from src.generate import build_generator, build_prompt
 from src.index import InMemoryIndex
-from src.metrics import edit_similarity, retrieval_exact_match
+from src.metrics import edit_similarity, gold_line_coverage, retrieval_exact_match
+from src.runner import snippet_path
 from src.tokens import TokenCounter
 
 
@@ -50,14 +51,17 @@ def main() -> None:
 
     for pipeline in ("pipeline_a", "pipeline_b"):
         cfg = load_config(pipeline)
-        if args.real:
-            cfg["generation"]["backend"] = "mlx"
+        # base.yaml sets mlx, so the stub must be forced for the no-model run.
+        cfg["generation"]["backend"] = "mlx" if args.real else "stub"
         chunker = build_chunker(cfg, counter)
         generator = build_generator(cfg)
 
         chunks = []
+        paths = context_paths(row)
         for i, snippet in enumerate(snippets):
-            chunks.extend(chunker.chunk(snippet, file_path=f"context_{i}.py"))
+            for c in chunker.chunk(snippet, file_path=(paths[i] if i < len(paths) else "") or snippet_path(i)):
+                c.meta["snippet_index"] = i          # as in src/runner.py (D-014)
+                chunks.append(c)
 
         index = InMemoryIndex(embedder)
         index.add(chunks, breadcrumbs=cfg["chunking"]["breadcrumbs"])
@@ -65,7 +69,9 @@ def main() -> None:
         retrieved = [c for c, _ in hits]
         texts = [c.rendered(cfg["chunking"]["breadcrumbs"]) for c in retrieved]
 
-        prompt = build_prompt(retrieved, prefix, cfg["chunking"]["breadcrumbs"])
+        prompt = build_prompt(retrieved, prefix, cfg["chunking"]["breadcrumbs"],
+                              file_path=row.get("file_path") or "",
+                              imports=row.get("import_statement") or "")
         generated = generator.generate(prompt)
 
         stats = summarise(chunks)
@@ -77,6 +83,10 @@ def main() -> None:
         print(f"  node types       : {stats['node_types']}")
         print(f"  context tokens   : {sum(counter.count(t) for t in texts)}")
         print(f"  retrieval EM     : {retrieval_exact_match(texts, gold)}")
+        gold_idx = int(row["gold_snippet_index"])
+        cov = gold_line_coverage(
+            [c.text for c in retrieved if c.meta.get("snippet_index") == gold_idx], gold)
+        print(f"  gold coverage    : {cov:.3f}")
         print(f"  generated        : {generated!r}")
         print(f"  edit similarity  : {edit_similarity(generated, reference):.3f}\n")
 

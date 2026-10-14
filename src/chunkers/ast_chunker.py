@@ -63,7 +63,12 @@ class ASTChunker(BaseChunker):
         }
         self.recurse_on_oversize = recurse_on_oversize
         self._parser = _build_parser()
-        self.parse_failures = 0
+        # Reported separately (D-017). Counting only, no effect on the chunks.
+        # The old single counter (88 on the full sample) was really counting
+        # empty snippets, which no parser fails on.
+        self.parse_failures = 0      # tree-sitter raised; source line-split instead
+        self.empty_sources = 0       # nothing to parse (empty or no syntax nodes)
+        self.error_trees = 0         # parsed, but the tree contains ERROR nodes
 
     # -- public ---------------------------------------------------------
     def chunk(self, source: str, file_path: str = "<unknown>") -> list[Chunk]:
@@ -77,7 +82,10 @@ class ASTChunker(BaseChunker):
 
         root = tree.root_node
         if root is None or root.child_count == 0:
-            return self._fallback(source, file_path)
+            self.empty_sources += 1
+            return self._fallback(source, file_path, failed=False)
+        if root.has_error:
+            self.error_trees += 1
 
         units = self._collect(root, data, file_path, trail=file_path)
         merged = self._merge_small(units, file_path)
@@ -87,10 +95,11 @@ class ASTChunker(BaseChunker):
     def _text(self, node, data: bytes) -> str:
         return data[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
 
-    def _collect(self, node, data: bytes, file_path: str, trail: str) -> list[Chunk]:
+    def _collect(self, node, data: bytes, file_path: str, trail: str,
+                 children=None) -> list[Chunk]:
         """Depth-first selection with recursive splitting of oversized nodes."""
         out: list[Chunk] = []
-        for child in node.named_children:
+        for child in (node.named_children if children is None else children):
             text = self._text(child, data)
             if not text.strip():
                 continue
@@ -108,10 +117,7 @@ class ASTChunker(BaseChunker):
                 sub_trail = trail
                 if is_target:
                     sub_trail = f"{trail} :: {self._node_name(child, data) or child.type}"
-                # Keep the node's own header line (def/class signature) as context
-                # for its children, which is what makes a split method chunk
-                # interpretable on its own.
-                nested = self._collect(child, data, file_path, sub_trail)
+                nested = self._descend(child, data, file_path, sub_trail)
                 if nested:
                     out.extend(nested)
                     continue
@@ -120,7 +126,64 @@ class ASTChunker(BaseChunker):
             out.extend(self._split_lines(child, text, file_path, trail))
         return out
 
+    def _descend(self, node, data: bytes, file_path: str, trail: str) -> list[Chunk]:
+        """Split an oversized node into units without losing its header.
+
+        The header is everything before the node's body: decorators plus the
+        `def f(...):` / `class X(Base):` line, or `if cond:` / `for x in y:`.
+        The keywords are anonymous tree-sitter nodes, so walking named children
+        alone drops them and leaves the name, parameters and superclasses as
+        orphan fragments (D-008). Instead the header is kept verbatim and joined
+        to the first unit of the body, so a split method chunk still says what
+        it is. Nodes without a block body keep the plain recursive walk.
+        """
+        owner = node
+        if node.type == "decorated_definition":
+            owner = node.child_by_field_name("definition") or node
+        body = next((c for c in owner.named_children if c.type == "block"), None)
+        if body is None:
+            return self._collect(node, data, file_path, trail)
+
+        # The body's statements, plus any trailing clauses (elif/else/except/finally).
+        rest = []
+        for c in owner.named_children:
+            if c.start_byte < body.start_byte:
+                continue
+            rest.extend(c.named_children if c.type == "block" else [c])
+        units = self._collect(owner, data, file_path, trail, children=rest)
+
+        header_end = units[0].start_byte if units else body.start_byte
+        head = data[node.start_byte:header_end].decode("utf-8", errors="replace")
+        if units and self.counter.count(head + units[0].text) <= self.max_chunk_tokens:
+            first = units[0]
+            units[0] = Chunk(
+                text=head + first.text,     # contiguous original source
+                file_path=file_path,
+                start_byte=node.start_byte,
+                end_byte=first.end_byte,
+                node_type=first.node_type,
+                meta={**first.meta, "header_of": node.type},
+            )
+            return units
+
+        head = head.rstrip()
+        if not head.strip():
+            return units
+        if self.counter.count(head) > self.max_chunk_tokens:
+            return self._split_lines(node, head, file_path, trail) + units
+        header = Chunk(
+            text=head,
+            file_path=file_path,
+            start_byte=node.start_byte,
+            end_byte=node.start_byte + len(head.encode()),
+            node_type=f"{node.type}:header",
+            meta={"breadcrumb": trail, "start_line": node.start_point[0] + 1},
+        )
+        return [header] + units
+
     def _node_name(self, node, data: bytes) -> str | None:
+        if node.type == "decorated_definition":
+            node = node.child_by_field_name("definition") or node
         ident = node.child_by_field_name("name")
         if ident is not None:
             return self._text(ident, data)
@@ -142,7 +205,12 @@ class ASTChunker(BaseChunker):
         buf: list[str] = []
         buf_tokens = 0
         offset = node.start_byte
+        lines = []
         for line in text.splitlines(keepends=True):
+            # A single line over the budget (e.g. an embedded base64 blob) cannot
+            # be split at newlines; cut it by token count instead (D-010).
+            lines.extend(self._split_long_line(line))
+        for line in lines:
             lt = self.counter.count(line)
             if buf and buf_tokens + lt > self.max_chunk_tokens:
                 body = "".join(buf)
@@ -174,6 +242,20 @@ class ASTChunker(BaseChunker):
             )
         return out
 
+    def _split_long_line(self, line: str) -> list[str]:
+        """Cut one line into pieces of at most max_chunk_tokens; most lines pass through."""
+        pieces: list[str] = []
+        rest = line
+        while self.counter.count(rest) > self.max_chunk_tokens:
+            size = max(1, len(rest) * self.max_chunk_tokens // self.counter.count(rest))
+            while size > 1 and self.counter.count(rest[:size]) > self.max_chunk_tokens:
+                size = size * 9 // 10
+            pieces.append(rest[:size])
+            rest = rest[size:]
+        if rest:
+            pieces.append(rest)
+        return pieces
+
     def _merge_small(self, units: list[Chunk], file_path: str) -> list[Chunk]:
         """Greedily pack adjacent undersized siblings up to the token budget."""
         if not units:
@@ -181,10 +263,9 @@ class ASTChunker(BaseChunker):
 
         merged: list[Chunk] = []
         buf: list[Chunk] = []
-        buf_tokens = 0
 
         def flush():
-            nonlocal buf, buf_tokens
+            nonlocal buf
             if not buf:
                 return
             if len(buf) == 1:
@@ -204,7 +285,7 @@ class ASTChunker(BaseChunker):
                         },
                     )
                 )
-            buf, buf_tokens = [], 0
+            buf = []
 
         for unit in units:
             size = self.counter.count(unit.text)
@@ -212,14 +293,17 @@ class ASTChunker(BaseChunker):
                 flush()
                 merged.append(unit)
                 continue
-            if buf_tokens + size > self.max_chunk_tokens:
+            # Measure the joined text, not the sum of the parts: the joining
+            # newlines cost tokens too, and the sum let merged chunks exceed the
+            # budget Pipeline A never exceeds (D-010).
+            if buf and self.counter.count(
+                    "\n".join([c.text for c in buf] + [unit.text])) > self.max_chunk_tokens:
                 flush()
             buf.append(unit)
-            buf_tokens += size
         flush()
         return merged
 
-    def _fallback(self, source: str, file_path: str) -> list[Chunk]:
+    def _fallback(self, source: str, file_path: str, failed: bool = True) -> list[Chunk]:
         """Unparseable file. Log it, keep the content, keep the run moving.
 
         The risk matrix calls for skipping malformed files; keeping them under a
@@ -227,7 +311,8 @@ class ASTChunker(BaseChunker):
         Pipeline B's index relative to Pipeline A's, which would confound the
         comparison. Count these and report the number in the thesis.
         """
-        self.parse_failures += 1
+        if failed:
+            self.parse_failures += 1
         chunks: list[Chunk] = []
         buf: list[str] = []
         buf_tokens = 0

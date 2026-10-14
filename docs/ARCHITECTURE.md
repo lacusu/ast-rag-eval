@@ -59,14 +59,15 @@ could be cleaner but would weaken the isolation, the isolation wins.
 | `chunkers/character.py` | **Pipeline A** — LangChain recursive character splitting | **yes** |
 | `chunkers/ast_chunker.py` | **Pipeline B** — tree-sitter select / split / merge | **yes** |
 | `embed.py` | jina-embeddings-v2-base-code, MPS with CPU fallback | no |
-| `index.py` | Exact cosine search (`InMemoryIndex`); `ChromaIndex` for scale | no |
-| `generate.py` | Prompt template; MLX and stub backends | no |
+| `index.py` | Exact cosine search (`InMemoryIndex`); token-budget selection (D-011); `ChromaIndex` variant | no |
+| `generate.py` | Prompt template (RepoBench-style current file, D-014); MLX, stub, openai backends | no |
 | `metrics.py` | Retrieval EM, generation EM, edit similarity, TER | no |
 | `chunkstats.py` | Chunk size distribution, node types, syntactic validity | no |
 | `stats.py` | McNemar, paired bootstrap, confidence intervals | no |
-| `runner.py` | Resumable loop over instances × k | no |
+| `runner.py` | Resumable loop over instances × (k or budget) | no |
+| `manifest.py` | Run provenance: versions, git state, model/dataset snapshots (D-015) | no |
 
-Counting the table: two files out of thirteen vary. That ratio is the
+Counting the table: two files out of fourteen vary. That ratio is the
 experimental control, and it is worth stating in the thesis.
 
 ---
@@ -163,41 +164,40 @@ the comparison. The count is logged and should be reported.
 ## 5. Data flow, one instance
 
 ```
-row ──► context_snippets()        list[str]
+row ──► context_snippets(), context_paths()      list[str], real repo paths (D-014)
           │
           ▼
-        chunker.chunk() per snippet          ← THE VARIABLE
-          │
+        chunker.chunk(snippet, file_path=path)   ← THE VARIABLE
+          │   runner tags meta["snippet_index"]  (gold matching; paths repeat)
           ▼  list[Chunk]
-        InMemoryIndex.add()        embed all chunks, L2-normalised
+        InMemoryIndex.add()        embed rendered chunks (breadcrumb + text), L2-normalised
           │
           ▼
         query = last 30 lines of cropped_code     ← identical for both
           │
           ▼
-        for k in [1, 3, 5, 10, 20]:
-             search(query, k)      exact cosine, deterministic ordering
+        budget sweep (primary, D-011)          k-sweep (secondary, D-005)
+        rank all chunks once; for each T:      for k in [1, 3, 5, 10, 20]:
+        take ranked prefix whose tokens ≤ T        search(query, k)
                │
-               ├─► retrieval_em      vs gold_snippet
-               ├─► build_prompt()  ─► generator.generate()
-               │                        │
-               │                        ├─► generation_em
-               │                        └─► edit_similarity
+               ├─► retrieval_em, gold_coverage   vs gold snippet (by snippet index)
+               ├─► build_prompt(chunks, cropped_code, file_path, import_statement)
+               │        └─► generator.generate() ─► generation_em, edit_similarity, raw
                └─► context_tokens, prompt_tokens
           │
           ▼
-        append one JSONL record per (instance, pipeline, k)
+        append one JSONL record per (instance, pipeline, k or T)
 ```
 
-The k-loop sits *inside* the instance loop deliberately: the index is built
-once and queried five times, so the embedding cost is paid once per instance
-rather than once per configuration.
+The sweep sits *inside* the instance loop deliberately: the index is built once
+and queried per configuration, so the embedding cost is paid once per instance.
 
 ---
 
 ## 6. Execution model
 
-**Resumability.** Every record carries `key = "{instance_id}|{pipeline}|{k}"`.
+**Resumability.** Every record carries `key = "{instance_id}|{pipeline}|{k}"`,
+or `...|t{T}` in the budget sweep.
 On start, `runner.py` reads the existing JSONL into a set and skips completed
 keys. Writes are line-buffered and appended immediately, so a hard kill loses at
 most one record, and a torn final line is tolerated by the JSON decoder.
@@ -238,14 +238,15 @@ test_pipeline_configs_share_the_same_token_budget
 ```
 
 It fails if the two pipelines diverge on chunk budget, embedding model,
-generator, decoding settings, k-values or breadcrumbs. Treat a failure as a
+generator, decoding settings, k-values, token budgets, tokenizer, dataset or
+breadcrumbs. Treat a failure as a
 threat to the thesis claim, not as a broken test.
 
 **Descoping is a config edit, not a rewrite:**
 
 ```yaml
-dataset.sample_size:  2000 → 1000                # halves wall-clock
-retrieval.k_values:   [1,3,5,10,20] → [1,5,20]   # 5 points → 3
+dataset.sample_size:  2000 → 1000                   # halves wall-clock
+generation budgets:   --budgets 1000,2000,4000 → 1000,2000
 ```
 
 Results already written stay valid; the runner simply stops producing new ones
@@ -258,8 +259,9 @@ for removed configurations.
 | Metric | Question it answers | Where |
 |---|---|---|
 | Retrieval EM | Did the gold cross-file dependency reach the context? | `metrics.py` |
+| Gold line coverage | How much of the gold snippet reached the context, line by line? (D-009) | `metrics.py` |
 | Generation EM | Is the completed line exactly right? | `metrics.py` |
-| Edit similarity | How close is it, character-wise? | `metrics.py` |
+| Edit similarity | How close is it, character-wise? Proposal Eq. 2; RepoBench's indel form is also reported (D-017) | `metrics.py` |
 | Context tokens | What did it cost? | `runner.py` |
 | TER / accuracy-per-1k | Accuracy bought per token | `metrics.py` |
 | Syntactic validity | Do chunks parse standalone? | `chunkstats.py` |
@@ -269,7 +271,10 @@ entirely — it asks a containment question where `def f( )` and `def f()` are t
 same thing. Generation metrics only collapse whitespace runs, because formatting
 is a genuine quality signal in generated code.
 
-**The headline analysis is accuracy against mean context tokens, not against k.**
+**The headline analysis compares the pipelines at a matched token budget (D-011),
+never at matched k.** Both get the same budget per instance, and the paired tests
+(Holm-corrected, D-012) run at each budget. RQ3 adds B at budget T against A at
+2T (D-017).
 The dry run demonstrated why: at matched k=1, Pipeline B scored significantly
 *worse* (ES −0.33, p<0.001) purely because its smaller chunks returned 36 tokens
 against the baseline's 166. At matched budget the same data showed B reaching
@@ -303,31 +308,31 @@ python tests/e2e/run_e2e.py --n 60 --corpus large
 
 ## 10. Open questions for review
 
-Ranked by how much damage they do if wrong.
+Updated 2026-10-14. The original list (D-002, the `data.py` field handling, k
+saturation) is settled: see DECISIONS.md D-002, D-011 and D-017. What remains,
+ranked by how much damage it does if wrong:
 
-**D-002 is unresolved and blocks everything.** If RepoBench's `context` field is
-a pre-segmented candidate pool rather than raw source, both pipelines degenerate
-to one-chunk-per-snippet and the experiment measures nothing. The dry run
-reproduced exactly this on small files: identical chunk counts, identical token
-statistics, zero difference. `scripts/00_inspect_dataset.py` settles it.
+**The RQ3 non-inferiority margin is not set.** `04_analyze.py` reports B at T
+against A at 2T with a CI, but whether that counts as "maintaining" accuracy
+depends on a margin. The author sets it before reading the generation results;
+setting it afterwards would be a fishing expedition.
 
-**`src/data.py` field handling is an informed guess.** `context_snippets()` tries
-`snippet` / `content` / `text` keys. Until step 00 runs, this is unverified
-against the real schema.
+**Possible contamination.** RepoBench v1.1 is dated late 2023 and Qwen2.5-Coder
+was released in late 2024 (D-016). Both pipelines share the model, so the
+comparison holds, but absolute accuracy may be inflated. `created_at` is stored
+per record if a by-date check is wanted.
 
-**The k-sweep may saturate.** Once k exceeds the chunks available, larger k
-returns identical context. Check the real per-instance chunk-pool size; if pools
-are small, k=20 is wasted compute and should be deleted from `base.yaml`.
+**`min_chunk_tokens: 80` is a reasoned default, not a tuned one.** It is frozen
+now, because tuning it would mean re-running everything. The Methodology
+should justify it from the chunk-size distribution, not tune it.
 
-**`min_chunk_tokens: 80` is unjustified.** It was chosen by reasoning, not
-measurement. Inspect the chunk-size distribution after the first pilot and
-either justify 80 in the Methodology or tune it — and if you tune it, do so
-before the code freeze, never after.
+**Query construction is arbitrary.** "Last 30 lines of `cropped_code`" is the
+same for both pipelines, so it does not threaten the comparison, but it is a
+free parameter the thesis should acknowledge.
 
-**Query construction is arbitrary.** "Last 30 lines of `cropped_code`" is a
-reasonable default applied identically to both pipelines, so it does not
-threaten the comparison, but it is a free parameter the thesis should
-acknowledge.
+**Saturation at large budgets.** At T = 4,000 about a third of instances fit
+their whole pool in both pipelines and cannot differ. Report the unsaturated
+subset alongside the full result (D-017).
 
 ---
 
@@ -361,8 +366,9 @@ kernel format; MLX 8-bit replaces it and removes aggressive quantization as a
 confound. *FAISS* — unnecessary; per-instance candidate pools are small enough
 that exact search is both faster and deterministic. *Docker* — a single-machine,
 single-user study gains nothing from containerisation and pays for it in setup
-friction; `requirements.txt` with pinned floors plus a recorded Python version is
-sufficient reproducibility here, and that claim belongs in the thesis. *Any web
+friction; `requirements.lock.txt` (the exact environment) plus the per-run provenance in
+`results/manifest.jsonl` (model and dataset snapshot hashes, D-015) is sufficient
+reproducibility here, and that claim belongs in the thesis. *Any web
 framework or database* — there is no service and no persistent state beyond
 JSONL files.
 
@@ -382,12 +388,12 @@ whole schedule depends on the benchmark running while you are at work.
 | 3 | `02_smoke_test.py` green on stub, then `--real`; fix breakage | 4–6 | — | You runs, Claude fixes |
 | 4 | 100-instance pilot; review chunk statistics; tune `min_chunk_tokens` | 5–7 | 2–3 | You runs, Claude analyses |
 | 5 | Resumability test; clean-clone reproduction; **code freeze** | 3–4 | 1 | You |
-| 6a | Retrieval sweep: 2,000 × 2 × 5 k-values, no LLM | 0.2 | ~0.2 | Machine |
-| 6b | Generation sweep: 2,000 × 2 × 3 k-values | 1 | 18–25 | Machine |
+| 6a | Retrieval sweeps: 2,000 × 2 × (5 k-values + 5 budgets), no LLM | 0.2 | ~4.5 (measured) | Machine |
+| 6b | Generation sweep: 2,000 × 2 × 3 budgets (D-011) | 1 | ~33 (projected, D-003/D-014) | Machine |
 | 7 | Analysis, paired statistics, figures | 3–5 | — | Claude drafts, you verify |
 | 8 | **Thesis document** — all chapters | ~90 | — | **You** |
 | 9 | Appendices, formatting, plagiarism check, submission | 8 | — | You |
-|  | **Total** | **~120–125** | **~25–55** | |
+|  | **Total** | **~120–125** | **~40** | |
 
 At 26 hours a week with roughly seven weeks left, that is about 180 available
 hours against 125 of work. The slack is real but thin, and one number in the

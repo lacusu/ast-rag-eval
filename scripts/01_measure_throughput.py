@@ -42,13 +42,19 @@ def main() -> None:
     print(f"warming up ...")
     gen.generate(prompt)
 
-    times = []
+    times, stats = [], []
     for i in range(args.n):
         t0 = time.perf_counter()
         gen.generate(prompt)
         dt = time.perf_counter() - t0
         times.append(dt)
-        print(f"  {i+1:>3}/{args.n}  {dt:6.2f}s")
+        st = getattr(gen, "last_stats", None)
+        if st:
+            stats.append(st)
+            print(f"  {i+1:>3}/{args.n}  {dt:6.2f}s   prefill {st['prompt_tps']:7.0f} tok/s"
+                  f"   gen {st['generation_tps']:5.1f} tok/s ({st['generation_tokens']} tok)")
+        else:
+            print(f"  {i+1:>3}/{args.n}  {dt:6.2f}s")
 
     mean = statistics.mean(times)
     k_count = len(cfg["retrieval"]["k_values"])
@@ -59,14 +65,23 @@ def main() -> None:
     print("\n" + "=" * 70)
     print(f"prompt tokens          : {prompt_tokens}")
     print(f"mean seconds/instance  : {mean:.2f}  (median {statistics.median(times):.2f})")
-    print(f"approx prefill tok/s   : {prompt_tokens / mean:.0f}  (upper bound)")
+    if stats:
+        med = lambda key: statistics.median(st[key] for st in stats)
+        print(f"prefill tok/s          : {med('prompt_tps'):.0f}  (median, mlx-lm reported)")
+        print(f"generation tok/s       : {med('generation_tps'):.1f}  (median, mlx-lm reported)")
+        print(f"generated tokens/run   : {med('generation_tokens'):.0f}  (median; stops at first newline)")
+        print(f"peak memory            : {max(st['peak_memory_gb'] for st in stats):.1f} GB")
+    else:
+        print(f"approx prefill tok/s   : {prompt_tokens / mean:.0f}  (upper bound; "
+              f"backend reported no per-phase stats)")
     print(f"\nFULL SWEEP PROJECTION")
     print(f"  {n_inst} instances x 2 pipelines x {k_count} k-values = {total_runs:,} runs")
     print(f"  estimated wall-clock : {hours:.1f} hours  ({hours/24:.1f} days)")
     print("=" * 70)
     print("\nWrite these numbers into DECISIONS.md D-003.")
-    print("If the projection exceeds ~60 hours, cut k_values in configs/base.yaml")
-    print("or reduce dataset.sample_size. That is a one-line change by design.")
+    print("This projection assumes the k-sweep. The primary generation run is the")
+    print("budget sweep (D-011): project it from real prompt_tokens instead, as in")
+    print("DECISIONS.md D-003 (2026-10-13 update).")
 
 
 if __name__ == "__main__":

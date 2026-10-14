@@ -5,8 +5,12 @@ by a library. Run with: python -m pytest tests/ -v
 """
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -103,6 +107,117 @@ def test_fallback_respects_budget_and_keeps_all_content():
     assert c.parse_failures == 1
 
 
+class CharCounter:
+    """Counts characters, so the newline that joins merged units costs a token."""
+
+    def count(self, text: str) -> int:
+        return len(text)
+
+
+def test_merge_counts_the_joining_newlines():
+    """Summing unit sizes let merged chunks exceed the budget (D-010)."""
+    c = make_ast_chunker(max_tokens=10, min_tokens=8)
+    c.counter = CharCounter()
+    units = [_chunk("aaaaa", "expression_statement"), _chunk("bbbbb", "expression_statement")]
+    for m in c._merge_small(units, "f.py"):
+        assert len(m.text) <= 10, repr(m.text)
+
+
+def test_single_line_over_budget_is_cut_by_tokens():
+    """An embedded blob on one line must not become one giant chunk (D-010)."""
+    from types import SimpleNamespace
+
+    c = make_ast_chunker(max_tokens=10, min_tokens=3)
+    line = " ".join(f"w{i}" for i in range(95)) + "\n"
+    node = SimpleNamespace(type="string_content", start_byte=0)
+    out = c._split_lines(node, line, "f.py", "f.py")
+    assert all(c.counter.count(ch.text) <= 10 for ch in out)
+    assert "".join(ch.text for ch in out) == line, "cutting must not lose content"
+
+
+# -- oversized definitions keep their header (D-008) --------------------
+# These use the real tree-sitter parser: the bug lived in how the syntax tree
+# is walked, which the parser-free tests above cannot see.
+BIG_SOURCE = '''
+class Big(Base):
+    """A class far larger than the budget."""
+
+    def small(self):
+        return 1
+
+    @property
+    def large(self):
+        """Large method."""
+        a = alpha + beta + gamma + delta + epsilon
+        b = alpha + beta + gamma + delta + epsilon
+        if a > b:
+            c = alpha + beta + gamma + delta + epsilon
+            d = alpha + beta + gamma + delta + epsilon
+        else:
+            c = alpha - beta - gamma - delta - epsilon
+        return a + b + c
+'''
+
+
+_REAL_CHUNKER = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from src.chunkers.ast_chunker import ASTChunker
+
+class WordCounter:
+    def count(self, text):
+        return len(text.split())
+
+chunker = ASTChunker(WordCounter(), max_chunk_tokens=40, min_chunk_tokens=5)
+print(json.dumps([
+    {"text": c.text, "node_type": c.node_type, "breadcrumb": c.meta.get("breadcrumb", "")}
+    for c in chunker.chunk(sys.stdin.read(), file_path="big.py")
+]))
+"""
+
+
+@pytest.fixture(scope="module")
+def real_chunks():
+    """Chunk BIG_SOURCE with the REAL tree-sitter parser, in a fresh interpreter.
+
+    tests/test_generate.py installs the e2e fakes into sys.modules at collection
+    time, and the fake tree-sitter (built on Python's ast) has a different tree
+    shape - it is why this bug survived the dry run. The real parser therefore
+    cannot be loaded in this process.
+    """
+    root = str(Path(__file__).resolve().parent.parent)
+    res = subprocess.run([sys.executable, "-c", _REAL_CHUNKER, root], input=BIG_SOURCE,
+                         capture_output=True, text=True, check=True)
+    return json.loads(res.stdout)
+
+
+def test_oversized_class_keeps_its_header(real_chunks):
+    assert real_chunks[0]["text"].lstrip().startswith("class Big(Base):"), real_chunks[0]
+
+
+def test_oversized_decorated_method_keeps_decorator_and_def(real_chunks):
+    owner = next(c["text"] for c in real_chunks if "def large(self):" in c["text"])
+    assert "@property" in owner
+    assert owner.index("@property") < owner.index("def large(self):")
+
+
+def test_split_produces_no_bare_header_fragments(real_chunks):
+    for c in real_chunks:
+        assert c["node_type"] not in {"identifier", "parameters", "argument_list", "decorator"}, c
+        assert c["text"].strip() not in {"Big", "large", "(self)", "(Base)"}
+
+
+def test_split_loses_no_source_content(real_chunks):
+    rebuilt = "".join("".join(c["text"] for c in real_chunks).split())
+    assert rebuilt == "".join(BIG_SOURCE.split())
+
+
+def test_breadcrumb_names_decorated_definitions(real_chunks):
+    trails = [c["breadcrumb"] for c in real_chunks]
+    assert any("large" in t for t in trails)
+    assert not any("decorated_definition" in t for t in trails)
+
+
 # -- config -------------------------------------------------------------
 def test_pipeline_configs_share_the_same_token_budget():
     """The fairness anchor: neither pipeline may use a larger chunk budget."""
@@ -113,3 +228,6 @@ def test_pipeline_configs_share_the_same_token_budget():
     assert a["embedding"] == b["embedding"]
     assert a["generation"] == b["generation"]
     assert a["retrieval"]["k_values"] == b["retrieval"]["k_values"]
+    assert a["retrieval"]["budgets"] == b["retrieval"]["budgets"]      # D-011
+    assert a["tokenizer"] == b["tokenizer"]
+    assert a["dataset"] == b["dataset"]

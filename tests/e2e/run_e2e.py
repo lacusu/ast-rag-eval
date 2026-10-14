@@ -65,6 +65,7 @@ from src.tokens import TokenCounter               # noqa: E402
 
 OUT = ROOT / "validation"
 GEN_K = [1, 5, 20]          # the narrowed generation sweep
+GEN_BUDGETS = [1000, 2000, 4000]   # D-011 generation budgets
 
 
 def _cfg(pipeline):
@@ -140,6 +141,36 @@ def main():
     if not ok:
         raise SystemExit("resume is broken — a long run would duplicate work")
 
+    # ---- phase 3b: matched token budget sweep (D-011) ------------------
+    budgets = base["retrieval"]["budgets"]
+    print(f"\n[3b] budget sweep (D-011): retrieval {budgets}, generation {GEN_BUDGETS}")
+    for pipeline in ("pipeline_a", "pipeline_b"):
+        for ro, bs in ((True, budgets), (False, GEN_BUDGETS)):
+            path = run(_cfg(pipeline), retrieval_only=ro, budgets=bs)
+            before = _count(path)
+            run(_cfg(pipeline), retrieval_only=ro, budgets=bs)
+            if _count(path) != before:
+                raise SystemExit(f"budget resume is broken: {path.name}")
+            recs = [json.loads(l) for l in path.open() if l.strip()]
+            over = [r for r in recs if r["context_tokens"] > r["budget"]]
+            if over:
+                raise SystemExit(f"{len(over)} records exceed their budget in {path.name}")
+            print(f"    {pipeline} {'retrieval' if ro else 'full     '}: {len(recs)} records, "
+                  f"0 over budget, resume OK -> {path.name}")
+        # A budget record that took m chunks must equal the k-sweep record at k = m.
+        krecs = {(r["instance_id"], r["k"]): r for r in
+                 map(json.loads, results_path(_cfg(pipeline), True).open())}
+        brecs = map(json.loads, results_path(_cfg(pipeline), True, budget=True).open())
+        checked = 0
+        for r in brecs:
+            kr = krecs.get((r["instance_id"], r["n_retrieved"]))
+            if kr is None:
+                continue
+            checked += 1
+            if (kr["context_tokens"], kr["retrieval_em"]) != (r["context_tokens"], r["retrieval_em"]):
+                raise SystemExit(f"budget and k-sweep disagree on {r['key']}")
+        print(f"    {pipeline}: budget records agree with k-sweep on {checked} shared prefixes")
+
     # ---- chunk statistics ---------------------------------------------
     print("\n[4] chunk statistics")
     chunk_report = {}
@@ -161,6 +192,8 @@ def main():
     for p in sorted(OUT.glob("pipeline_*.jsonl")):
         rows += [json.loads(l) for l in p.open() if l.strip()]
     df = pd.DataFrame(rows)
+    if "budget" in df.columns:          # budget sweep was checked in [3b]
+        df = df[df.budget.isna()].astype({"k": int})
     df["mode"] = df["mode"].fillna("full")
     df = df.sort_values("mode").drop_duplicates(subset="key", keep="first")
 

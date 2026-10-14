@@ -25,8 +25,8 @@ def instance_id(row: dict, position: int) -> str:
 def context_snippets(row: dict) -> list[str]:
     """Normalise the `context` field to a list of snippet strings.
 
-    The shape of this field is exactly what D-002 in DECISIONS.md is about.
-    Inspect it with scripts/00_inspect_dataset.py before relying on this.
+    Verified for repobench_python_v1.1 (D-002): a list of
+    {identifier, path, snippet} dicts. The other branches are defensive.
     """
     ctx = row.get("context")
     if ctx is None:
@@ -43,6 +43,19 @@ def context_snippets(row: dict) -> list[str]:
         else:
             out.append(str(item))
     return out
+
+
+def context_paths(row: dict) -> list[str]:
+    """Repository path of each context snippet, aligned with `context_snippets`.
+
+    D-014: shown in breadcrumbs instead of a placeholder. Empty where the row
+    has no path; the runner then falls back to a placeholder. Several snippets
+    can share one path, so the snippet index, not the path, identifies the gold.
+    """
+    ctx = row.get("context")
+    if not isinstance(ctx, list):
+        return [""] * len(context_snippets(row))
+    return [(item.get("path") or "") if isinstance(item, dict) else "" for item in ctx]
 
 
 def gold_snippet(row: dict) -> str:

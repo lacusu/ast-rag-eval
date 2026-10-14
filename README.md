@@ -27,9 +27,15 @@ Run these in sequence. Each one has a definition of done.
 | 1 | `python scripts/01_measure_throughput.py --n 20` | D-003 filled with measured numbers |
 | 2 | `python scripts/02_smoke_test.py` | Both pipelines print chunk counts and an ES score |
 | 2b| `python scripts/02_smoke_test.py --real` | Same, with the real model loaded |
-| 3a | `python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --retrieval-only` | `results/pipeline_*.retrieval.jsonl` — minutes, no LLM |
-| 3b | `caffeinate -dims python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --k 1,5,20` | `results/pipeline_*.jsonl` complete |
-| 4 | `python scripts/04_analyze.py` | `results/summary.csv` and the figure exist |
+| 3a | `python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --retrieval-only` | `results/pipeline_*.retrieval.jsonl`: k-sweep (secondary), ~1 h each, no LLM |
+| 3b | `python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --retrieval-only --budgets` | `results/pipeline_*.budget.retrieval.jsonl`: token-budget sweep (primary, D-011), ~1 h each |
+| 3c | `caffeinate -dims python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --budgets 1000,2000,4000` | `results/pipeline_*.budget.jsonl`: generation, ~16–17 h each |
+| 4 | `python scripts/04_analyze.py` | `results/summary_budget.csv`, `results/summary.csv` and the figure exist |
+
+`03_run_benchmark.py` runs offline by default and appends a provenance line
+(package versions, git commit, model and dataset snapshot hashes) to
+`results/manifest.jsonl` (D-015). Pass `--online` only for the first download.
+`requirements.lock.txt` is the exact environment the results came from.
 
 Step 2 uses a stub generator, so it runs without downloading the model. Build
 and debug the whole harness there first.
@@ -37,15 +43,15 @@ and debug the whole harness there first.
 ### Why step 3 is split in two
 
 Retrieval accuracy (RQ1) and token footprint (RQ2) need no LLM at all — only
-chunking, embedding and search. That half of the thesis runs over the **full**
-k-sweep in minutes. Only completion accuracy (RQ3) needs generation, so it runs
-on a narrower sweep. Together with the decode-time stop at the first newline,
+chunking, embedding and search. That half of the thesis runs over the full
+k-sweep and all five token budgets in about an hour per sweep. Only completion
+accuracy (RQ3) needs generation, so it runs on three budgets. Together with the decode-time stop at the first newline,
 this roughly halves the machine time for the whole study.
 
 The two modes write to separate files so resume stays correct: a retrieval-only
 record must never make the runner think the generation work for that key is
 done. Both are **resumable** — re-run the same command and completed
-`(instance, pipeline, k)` results are skipped.
+`(instance, pipeline, k or budget)` results are skipped.
 
 ## Tests
 
@@ -103,17 +109,18 @@ model, the same generator, the same decoding settings and the same breadcrumbs.
 If you change one pipeline's config, that test fails. Keep it that way — an
 examiner's first question will be whether AST only won because it retrieved more.
 
-The `k`-sweep in `configs/base.yaml` exists for the same reason: it lets you
-compare accuracy **at matched token budgets** rather than at matched `k`, which
-turns a single contested number into a Pareto curve.
+For the same reason, the headline comparison gives both pipelines the **same
+token budget** per instance (D-011): ranked chunks are taken until the next one
+would overflow the budget. The `k`-sweep is kept as the secondary, matched-`k`
+table, because B's smaller chunks make matched `k` unfair to it (D-005).
 
 ## Descoping
 
 Both levers are one-line edits in `configs/base.yaml`:
 
 ```yaml
-dataset.sample_size: 2000   ->  1000   # halves wall-clock
-retrieval.k_values: [1,3,5,10,20] -> [1,5,20]   # 5 points -> 3
+dataset.sample_size: 2000   ->  1000                     # halves wall-clock
+generation budgets: --budgets 1000,2000,4000 -> 1000,2000  # drops the slowest third
 ```
 
 Nothing else changes. Results already written are still valid; the runner just

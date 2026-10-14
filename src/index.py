@@ -14,6 +14,21 @@ from __future__ import annotations
 import numpy as np
 
 
+def select_within_budget(token_counts, budget: int) -> int:
+    """Length of the longest ranked prefix whose token counts sum to <= `budget`.
+
+    D-011: the matched-token-budget rule. Chunks are taken in rank order and the
+    sweep stops at the first chunk that would overflow; no chunk is cut and none
+    is skipped. Applied identically to both pipelines.
+    """
+    total = 0
+    for n, tokens in enumerate(token_counts):
+        if total + tokens > budget:
+            return n
+        total += tokens
+    return len(token_counts)
+
+
 class InMemoryIndex:
     """Exact cosine search. Deterministic, no ANN approximation."""
 

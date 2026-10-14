@@ -6,6 +6,7 @@ Quote this module in the Methodology chapter.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 
 def _norm(s: str) -> str:
@@ -43,9 +44,33 @@ def retrieval_exact_match(retrieved_texts: list[str], gold_snippet: str) -> int:
     return int(gold in haystack)
 
 
+def gold_line_coverage(gold_chunk_texts: list[str], gold_snippet: str) -> float:
+    """Share of the gold snippet's lines present in the retrieved chunks, in [0, 1].
+
+    Retrieval EM needs the whole gold snippet contiguous in the retrieved text,
+    which is impossible once a gold larger than the chunk budget has been split
+    (37% of instances; D-009). This asks the same question line by line. Lines
+    are compared with all whitespace removed, as a multiset, so a repeated line
+    is credited only as often as it was retrieved and chunk overlap cannot
+    inflate the score. Callers pass only the retrieved chunks that were cut from
+    the gold snippet itself, so a common line such as `return self` cannot be
+    credited from an unrelated definition.
+    """
+    gold = Counter(l for l in map(_norm_code, (gold_snippet or "").splitlines()) if l)
+    if not gold:
+        return 0.0
+    have = Counter(l for t in gold_chunk_texts for l in map(_norm_code, t.splitlines()) if l)
+    return sum(min(n, have[l]) for l, n in gold.items()) / sum(gold.values())
+
+
 # -- Generation quality -------------------------------------------------
 def edit_similarity(generated: str, reference: str) -> float:
-    """Normalised Levenshtein similarity in [0, 1], as used by RepoBench."""
+    """ES as defined in the proposal (Eq. 2): 1 - Levenshtein(a, b) / max(|a|, |b|).
+
+    This is the thesis metric. RepoBench's own scorer uses an indel ratio
+    instead (see `edit_similarity_repobench`); both are reported so the numbers
+    can be set against the published ones (D-017).
+    """
     from rapidfuzz.distance import Levenshtein
 
     a, b = _norm(generated), _norm(reference)
@@ -54,6 +79,16 @@ def edit_similarity(generated: str, reference: str) -> float:
     if not a or not b:
         return 0.0
     return 1.0 - Levenshtein.distance(a, b) / max(len(a), len(b))
+
+
+def edit_similarity_repobench(generated: str, reference: str) -> float:
+    """RepoBench's form: rapidfuzz `fuzz.ratio` (indel-based) / 100, in [0, 1].
+
+    Secondary, for comparison with published RepoBench numbers only.
+    """
+    from rapidfuzz import fuzz
+
+    return fuzz.ratio(_norm(generated), _norm(reference)) / 100.0
 
 
 def exact_match(generated: str, reference: str) -> int:

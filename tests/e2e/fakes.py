@@ -66,6 +66,8 @@ class _Node:
     __slots__ = ("type", "start_byte", "end_byte", "start_point",
                  "_children", "_name_node")
 
+    has_error = False        # the fake parser only builds well-formed trees
+
     def __init__(self, type_, start_byte, end_byte, start_point,
                  children=None, name_node=None):
         self.type = type_
@@ -261,8 +263,26 @@ def _install_rapidfuzz():
 
     dist.Levenshtein = Levenshtein
     pkg.distance = dist
+
+    fuzz = types.ModuleType("rapidfuzz.fuzz")
+
+    def ratio(a, b):
+        """Indel similarity x 100, via the longest common subsequence."""
+        if not a and not b:
+            return 100.0
+        prev = [0] * (len(b) + 1)
+        for ca in a:
+            cur = [0]
+            for j, cb in enumerate(b, 1):
+                cur.append(prev[j - 1] + 1 if ca == cb else max(prev[j], cur[j - 1]))
+            prev = cur
+        return 100.0 * 2 * prev[-1] / (len(a) + len(b))
+
+    fuzz.ratio = ratio
+    pkg.fuzz = fuzz
     sys.modules["rapidfuzz"] = pkg
     sys.modules["rapidfuzz.distance"] = dist
+    sys.modules["rapidfuzz.fuzz"] = fuzz
 
 
 # ------------------------------------------------------------ tqdm (quiet)

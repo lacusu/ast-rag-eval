@@ -241,6 +241,10 @@ def build_large_instances(n: int, seed: int = 11) -> list[dict]:
         snippets = big + [rng.choice(NOISE_TEMPLATES).format(cls=cls)]
         gold_index = rng.randrange(0, len(snippets) + 1)
         snippets.insert(gold_index, gold)
+        # Real-looking paths (D-014). The two large modules share one path on
+        # purpose: the gold must be found by snippet index, never by path.
+        paths = [f"services/{topic}_legacy.py"] * 2 + [f"util/noise_{topic}.py"]
+        paths.insert(gold_index, f"services/{topic}.py")
 
         prefix = (f"from services.{topic} import {cls}Service\n\n\n"
                   f"def handle_{topic}(payload, config):\n"
@@ -248,7 +252,8 @@ def build_large_instances(n: int, seed: int = 11) -> list[dict]:
         rows.append({
             "repo_name": f"synthetic-large/{topic}-service",
             "file_path": f"handlers/{topic}_handler.py",
-            "context": [{"snippet": s} for s in snippets],
+            "context": [{"snippet": s, "path": p} for s, p in zip(snippets, paths)],
+            "import_statement": f"from services.{topic} import {cls}Service",
             "gold_snippet_index": gold_index,
             "cropped_code": prefix,
             "next_line": f"    result = service.{method}(payload)",

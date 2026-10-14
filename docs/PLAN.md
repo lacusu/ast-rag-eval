@@ -159,3 +159,27 @@ What you must never cut: the paired statistical testing, the token accounting, a
 **Sunday (8 h).** Build the thinnest possible vertical slice: one instance, a stub chunker that splits on blank lines, real embeddings, real retrieval, real generation, a real edit-similarity score printed to the console. When that prints a number you have hit Gate 1, and every week afterwards is replacing stub components inside a harness that already works. Finish the session by writing tomorrow's first action at the top of the decisions log.
 
 Send your supervisor a short note this week confirming the 30 November date and flagging the revised phase plan, particularly the move from vLLM/AWQ on a rented GPU to MLX on local Apple Silicon. Getting that agreed now costs you one email and removes an argument in November.
+
+## 10. Machine load per step (measured 2026-10-11)
+
+Durations come from D-003: measured throughput, plus a 40-instance
+retrieval-only timing. **Heavy** means the GPU is saturated. Avoid other GPU
+work while it runs: it slows the run and distorts the recorded `gen_seconds` /
+`chunk_seconds`. Light work like browsing and writing is fine but still adds
+noise. Use `caffeinate -dims` for anything longer than an hour.
+
+| Step | When | Machine load | Machine time | Your effort |
+|---|---|---|---|---|
+| `02_smoke_test.py` (stub, then `--real`) | Week 1 | Light, then ~9 GB for a minute | ~1 min + ~2 min | 15 min, or a few hours if it breaks |
+| Retrieval-only, A + B, 2,000 instances, k = 1,3,5,10,20 | Week 1–2 | **Heavy** (embedding on GPU) | **~2.3 h** (≈1.1 h per pipeline) | 10 min to launch and check |
+| Chunk-stats table, inspect 20 AST chunks | Week 2 | Light | minutes | 3–4 h reading |
+| 100-instance pilot with generation, k = 1,5,20, A + B | Week 2 | **Heavy**, ~9.5 GB | **~1.5 h** | 1–2 h sanity-checking |
+| 300-instance pilot, full k-sweep (1,3,5,10,20) | Week 3 | **Heavy** | **~7 h**, overnight (~4.5 h if k = 1,5,20 only) | 1–2 h checking the projection |
+| Resumability test (kill mid-run, restart) | Week 4 | Heavy for ~10 min | ~30 min | 30 min |
+| Clean-clone reproduction (fresh venv, tests, e2e, smoke) | Week 4 | Moderate (downloads ~2 GB of packages; models are cached) | ~20 min | 30 min |
+| **Full sweep**: retrieval A + B, then generation k = 1,5,20 | Mon 2 Nov | **Heavy, continuous** | **~2.3 h + ~30 h (25–35 h) ≈ 1.5 days** | 10 min to launch; check twice a day |
+| `04_analyze.py` | After the sweep | Light | minutes | hours (figures, statistics) |
+| Writing (weeks 5–8) | | None | — | most of the remaining hours |
+
+The full sweep launched on Monday 2 Nov morning should finish around Tuesday
+evening, 3 Nov. If it overruns 60 h, see D-006.

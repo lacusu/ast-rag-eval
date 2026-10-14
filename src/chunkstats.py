@@ -12,6 +12,27 @@ from collections import Counter
 import numpy as np
 
 
+def _restore_first_line_indent(text: str) -> str:
+    """Give line 1 back the indentation it had in the source file (D-017).
+
+    A chunk starts at a node's first byte, so its first line has lost its
+    leading whitespace while later lines keep theirs. `x = 1\n        y = 2` then
+    fails with "unexpected indent" although the code is intact. When line 1 is
+    unindented, does not open a block, and every later line is indented, line 1
+    gets the later lines' common indentation. Applied to both pipelines alike.
+    """
+    lines = text.splitlines()
+    if len(lines) < 2 or lines[0][:1].isspace() or lines[0].rstrip().endswith(":"):
+        return text
+    rest = [l for l in lines[1:] if l.strip()]
+    if not rest:
+        return text
+    indent = min(len(l) - len(l.lstrip()) for l in rest)
+    if indent == 0:
+        return text
+    return " " * indent + text
+
+
 def syntactic_validity(chunks) -> dict:
     """Fraction of chunks that parse as standalone Python.
 
@@ -28,7 +49,7 @@ def syntactic_validity(chunks) -> dict:
     valid = 0
     for c in chunks:
         try:
-            _pyast.parse(textwrap.dedent(c.text))
+            _pyast.parse(textwrap.dedent(_restore_first_line_indent(c.text)))
             valid += 1
         except (SyntaxError, ValueError, IndentationError):
             pass

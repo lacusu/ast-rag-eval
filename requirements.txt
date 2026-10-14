@@ -1,13 +1,14 @@
 # Core
 datasets>=2.18.0
-transformers>=4.44.0
+# <5: jina-embeddings-v2 remote code breaks on transformers 5.x (see CHANGELOG 2026-10-11)
+transformers>=4.44.0,<5
 pyyaml>=6.0
 numpy>=1.26
 pandas>=2.2
 tqdm>=4.66
 
 # Embeddings + vector store
-sentence-transformers>=3.0.0
+sentence-transformers>=3.0.0,<5   # 5.x+ requires transformers 5
 chromadb>=0.5.0
 
 # Chunking
@@ -21,7 +22,7 @@ scipy>=1.13
 matplotlib>=3.8
 
 # Local inference (Apple Silicon only)
-mlx-lm>=0.18.0 ; sys_platform == "darwin" and platform_machine == "arm64"
+mlx-lm>=0.18.0,<0.30 ; sys_platform == "darwin" and platform_machine == "arm64"
 
 # Contingency backend only - an OpenAI-compatible endpoint. Not used unless the
 # measured local throughput makes the full sweep infeasible (see DECISIONS.md D-006).

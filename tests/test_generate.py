@@ -41,6 +41,26 @@ def test_whole_generation_consumes_everything_when_stop_disabled():
     assert gen.model.pieces_consumed == 9
 
 
+def test_streaming_stops_at_chat_end_marker():
+    """D-013: <|im_end|> is not the config's EOS, so we must stop on it ourselves."""
+    gen = MLXGenerator(_cfg(backend="mlx", stop_at_newline=True))
+    consumed = []
+
+    def stream(model, tokenizer, prompt=None, **kw):
+        for piece in ["x = f(a)", "<|im_", "end|>", "y = 2", "\n", "z"]:
+            consumed.append(piece)
+            yield piece
+    gen._stream = stream
+    assert gen.generate("anything") == "x = f(a)"
+    assert len(consumed) == 3
+
+
+def test_end_marker_is_cut_from_output():
+    assert _first_code_line("x = 1<|im_end|>") == "x = 1"
+    assert _first_code_line("x = 1<|endoftext|>junk\ny") == "x = 1"
+    assert _first_code_line("<|im_end|>") == ""
+
+
 def test_output_is_always_a_single_line():
     gen = MLXGenerator(_cfg(backend="mlx", stop_at_newline=False))
     assert "\n" not in gen.generate("def process_ledger(self, payload")
@@ -69,6 +89,15 @@ def test_backend_factory():
         raise AssertionError("should reject an unknown backend")
     except ValueError:
         pass
+
+
+def test_prompt_shows_current_file_path_and_imports():
+    """D-014: the file being edited is shown as RepoBench presents it."""
+    p = build_prompt([], "x = helper()\n", file_path="pkg/mod.py",
+                     imports="from pkg.util import helper")
+    assert "# Path: pkg/mod.py\nfrom pkg.util import helper\nx = helper()" in p
+    # Both are optional; without them the prompt is the bare prefix.
+    assert "# Path:" not in build_prompt([], "x = 1\n")
 
 
 def test_prompt_contains_context_and_prefix():

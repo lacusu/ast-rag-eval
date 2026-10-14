@@ -30,6 +30,10 @@ retrieval:
   # compare accuracy at MATCHED token budgets rather than matched k.
   # Descoping later = delete entries from this list. Nothing else changes.
   k_values: [1, 3, 5, 10, 20]
+  # Matched token budget (D-011): take ranked chunks until the next would
+  # overflow the budget. This is the primary comparison; the k-sweep is secondary.
+  # Generation runs a subset of these (see NEXT.md / D-011).
+  budgets: [500, 1000, 2000, 3000, 4000]
 
 generation:
   backend: mlx                       # mlx | stub | openai
