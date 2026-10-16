@@ -28,7 +28,7 @@ docs/ARCHITECTURE.md    the design, and the open questions in section 10
 docs/DECISIONS.md       D-001..D-018 — every methodological choice and its reason
 docs/PLAN.md            schedule, hour budget, descope ladder
 src/                    the harness
-scripts/                00 inspect · 01 throughput · 02 smoke · 03 run · 04 analyse
+scripts/                00 inspect · 01 throughput · 02 smoke · 03 run · 04 analyse · 05 chunk stats
 tests/                  unit tests + tests/e2e/run_e2e.py (no model, no network)
 results/                benchmark output — committed, it is the thesis evidence
 validation/             dry-run artifacts — NOT results, never cite these

@@ -31,6 +31,7 @@ Run these in sequence. Each one has a definition of done.
 | 3b | `python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --retrieval-only --budgets` | `results/pipeline_*.budget.retrieval.jsonl`: token-budget sweep (primary, D-011), ~1 h each |
 | 3c | `caffeinate -dims python scripts/03_run_benchmark.py --pipeline pipeline_{a,b} --budgets 1000,2000,4000` | `results/pipeline_*.budget.jsonl`: generation, ~16–17 h each |
 | 4 | `python scripts/04_analyze.py` | `results/summary_budget.csv`, `results/summary.csv` and the figure exist |
+| 5 | `python scripts/05_chunk_stats.py` | `results/chunk_stats.csv` and `.json`: chunk sizes, counts, splits, node types, syntactic validity; a few minutes, no model |
 
 `03_run_benchmark.py` runs offline by default and appends a provenance line
 (package versions, git commit, model and dataset snapshot hashes) to

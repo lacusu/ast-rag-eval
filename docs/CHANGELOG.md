@@ -6,6 +6,39 @@ records what was changed, why, and what was deliberately not changed.
 
 ---
 
+## 2026-10-17 (22): Full-sample chunk-statistics table
+
+**Added**
+- `scripts/05_chunk_stats.py`: chunks every instance exactly as the runner does (same
+  sample, paths, config; skips the same empty instance) and summarises both pipelines.
+  Offline, no model, ~5 min. `--limit` prints only and saves nothing.
+- `results/chunk_stats.csv` (one row per pipeline) and `results/chunk_stats.json`
+  (plus node-type counts and B's chunker counters).
+- README run order step 5; CLAUDE.md script list.
+
+**Findings (1,999 instances, 22,123 snippets)**
+- Chunks: A 67,207, B 118,638 (33.6 vs 59.3 per instance, matching the result files).
+  Mean chunk 355 vs 200 tokens; median 426 vs 158.
+- Pool size almost equal: 11,923 vs 11,889 tokens per instance (A's 50-token overlap
+  vs B's breadcrumbs on more chunks roughly cancel).
+- Syntactic validity (D-017 indent fix): A 0.481, B 0.768.
+- Snippets producing more than one chunk: A 0.359, B 0.363; gold snippet: 0.376 vs 0.383.
+- B node types: function_definition 33,693, merged 30,878, expression_statement 14,251,
+  if_statement 10,701, decorated_definition 8,129, class_definition 5,062,
+  string_content:split 3,409, ...
+- B counters: 0 parse failures, 88 empty sources, 12 error trees.
+- Rendered chunks reach 522 (A) / 537 (B) tokens because `n_tokens` includes the
+  breadcrumb line. Bodies alone: max 499 / 500, 0 over the 500 limit in either pipeline.
+
+**Noticed, not changed**
+- B's validity is 0.768, not near 1.0. Expected sources: merged sibling statements, the
+  line-split fallback (`*:split`), and bodies of split blocks. Not investigated further.
+- The first full run counted 2,000 instances (the runner uses 1,999); fixed before saving.
+
+**Verification:** per-instance chunk counts equal the runner's `n_chunks` means. Nothing committed.
+
+---
+
 ## 2026-10-17 (21): Within-pipeline RQ3 control (D-018)
 
 **Changed**
