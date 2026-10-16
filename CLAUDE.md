@@ -25,7 +25,7 @@ chunker produced it. That isolation is the thesis claim, not a style preference.
 ```
 NEXT.md                 what to do next — update it at the end of every session
 docs/ARCHITECTURE.md    the design, and the open questions in section 10
-docs/DECISIONS.md       D-001..D-017 — every methodological choice and its reason
+docs/DECISIONS.md       D-001..D-018 — every methodological choice and its reason
 docs/PLAN.md            schedule, hour budget, descope ladder
 src/                    the harness
 scripts/                00 inspect · 01 throughput · 02 smoke · 03 run · 04 analyse
@@ -48,8 +48,8 @@ thesis/                 chapter drafts; targets in thesis/README.md
   led to D-014 (RepoBench-style prompt: real paths + imports), D-015 (provenance),
   D-016 (proposal departures) and D-017 (analysis fixes). All earlier retrieval
   results and the generation pilot are superseded (`results/pilot/2026-10-14_pre-D014/`).
-- Retrieval: complete (2026-10-14, D-014 code; CHANGELOG 17). Generation: not started
-  (~33 h projected). RQ3 margin set: ES 0.02 (D-017).
+- Retrieval: complete (2026-10-14, D-014 code; CHANGELOG 17). Generation: complete
+  2026-10-16 (CHANGELOG 20). RQ3 margin set: ES 0.02 (D-017).
 
 ## Working rules
 

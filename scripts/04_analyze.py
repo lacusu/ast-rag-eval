@@ -113,16 +113,20 @@ def _family(title, pairs, metrics):
                   f"p_holm={fmt_p(ph, nb)}  {r['detail']}")
 
 
-def _noninferiority(pairs, col="edit_similarity", margin=NI_MARGIN_ES):
-    """RQ3 decision rule (D-017): is B@T non-inferior to A@2T on ES?"""
+def _noninferiority(pairs, col="edit_similarity", margin=NI_MARGIN_ES,
+                    title="RQ3 non-inferiority on ES (Eq. 2)"):
+    """RQ3 decision rule (D-017): is B@T non-inferior to A@2T on ES?
+
+    Also used for the within-pipeline control (D-018), X@T against X@2T, with
+    the same margin and alpha.
+    """
     rows = [(lab, noninferiority(a[col].tolist(), b[col].tolist(), margin, n_resamples=N_BOOT))
             for lab, a, b in pairs
             if len(a) >= 30 and a[col].notna().all() and b[col].notna().all()]
     if not rows:
         return
     adj = holm([r["p_value"] for _, r in rows])
-    print(f"\n  RQ3 non-inferiority on ES (Eq. 2): margin {margin}, one-sided alpha {NI_ALPHA}, "
-          f"Holm across pairs")
+    print(f"\n  {title}: margin {margin}, one-sided alpha {NI_ALPHA}, Holm across pairs")
     for (lab, r), ph in zip(rows, adj):
         verdict = "NON-INFERIOR" if ph < NI_ALPHA else "not shown"
         print(f"    {lab:<22} n={r['n']:<5} diff={r['mean_diff']:+.4f} lower95={r['ci_low']:+.4f} "
@@ -204,11 +208,20 @@ def budget_section(bdf) -> pd.DataFrame:
             for t in budgets if 2 * t in budgets]
     _family("RQ3 — reduced budget: B at T vs A at 2T (diff = B@T - A@2T; Holm across pairs)",
             half, metrics)
-    if has_gen:
-        _noninferiority(half)
     for lab, a, b in half:
         print(f"    {lab:<22} mean context tokens  B {b.context_tokens.mean():7.0f}  "
               f"A {a.context_tokens.mean():7.0f}  (B/A = {b.context_tokens.mean() / a.context_tokens.mean():.2f})")
+    if has_gen:
+        _noninferiority(half)
+        # Control (D-018): does a pipeline keep its own accuracy at half the
+        # budget? If A@T passes against A@2T too, a B@T vs A@2T pass reflects
+        # accuracy flattening with budget, not something specific to B.
+        for name, is_p in (("A", is_a), ("B", is_b)):
+            ctrl = [(f"{name}@{t} vs {name}@{2 * t}",
+                     *_align(bdf, is_p & (bdf.budget == 2 * t), is_p & (bdf.budget == t)))
+                    for t in budgets if 2 * t in budgets]
+            _noninferiority(ctrl, title=f"Control, within pipeline {name} "
+                                        f"(diff = {name}@T - {name}@2T)")
     return summary
 
 

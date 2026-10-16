@@ -6,6 +6,62 @@ records what was changed, why, and what was deliberately not changed.
 
 ---
 
+## 2026-10-17 (21): Within-pipeline RQ3 control (D-018)
+
+**Changed**
+- `scripts/04_analyze.py`: `_noninferiority` takes a `title`; the RQ3 block now also runs
+  A@T vs A@2T and B@T vs B@2T with the same margin and alpha. The token-ratio lines print
+  before the non-inferiority blocks.
+- `results/summary_budget.csv`, `summary.csv`, figure regenerated (unchanged numbers).
+
+**Output:** A@1000 vs A@2000 not shown (-0.018, lower95 -0.026); A@2000 vs A@4000
+non-inferior (-0.003). B@1000 vs B@2000 non-inferior (-0.010, lower95 -0.017);
+B@2000 vs B@4000 non-inferior (-0.006).
+
+**Verification:** `pytest tests` 62 passed. Nothing committed.
+
+---
+
+## 2026-10-16 (20): Generation complete; full analysis
+
+**Results**
+- `results/pipeline_b.budget.jsonl` finished 2026-10-16 09:32 (~17.9 h). Both generation files:
+  5,997 records, all keys distinct, `raw` on every record, no end-marker leakage, 0 over budget.
+  B chunker counters unchanged (0 / 88 / 12). No errors in either log.
+- `scripts/04_analyze.py` rerun: `results/summary_budget.csv`, `summary.csv`, figure updated.
+
+**Findings (for the author to interpret; not thesis prose)**
+- Matched budget, generation: no significant B - A difference at any budget, ES or EM
+  (ES diffs +0.005, -0.003, -0.000; all p_holm >= 0.54). Same on unsaturated instances.
+- Matched budget, retrieval: B ahead at T = 1000-4000 (unchanged from CHANGELOG 17).
+- RQ3 non-inferiority (ES, margin 0.02, D-017): B@2000 vs A@4000 NON-INFERIOR
+  (diff -0.006, lower95 -0.014, p_holm < 0.0002). B@1000 vs A@2000 not shown
+  (diff -0.013, lower95 -0.021, p_holm 0.038).
+- **Flag for interpretation (computed in scratch, not in the script):** the same test within
+  one pipeline gives A@2000 vs A@4000 non-inferior too (diff -0.003, lower95 -0.009), and
+  A@1000 vs A@2000 not shown (diff -0.018). So the passing pair mostly reflects ES flattening
+  above 2,000 tokens for both pipelines, not something specific to B. At 1000 vs 2000, B's
+  loss from halving (-0.010 within B) is smaller than A's (-0.018).
+
+**Not done:** nothing committed. Adding the within-pipeline control to `04_analyze.py`
+is the author's call.
+
+---
+
+## 2026-10-14 (19): Generation started
+
+- The author committed (`170a81b`) and pushed. Untracked: `.envrc` and the proposal PDF
+  (kept out of the repo on purpose); the manifest records them as 2 dirty files.
+- Started ~21:58: `caffeinate -dims python scripts/03_run_benchmark.py --pipeline pipeline_a
+  --budgets 1000,2000,4000`, chained to the same for pipeline_b. Logs: scratchpad
+  `gen_a.log`, `gen_b.log`. Projected ~16-17 h each.
+- First records checked: `raw` and `gen_tokens` present, no end-marker leakage, offline.
+- Stopped the two stale watcher loops (see 17) earlier in the session.
+- 2026-10-15 ~15:40: pipeline_a finished, 5,997 records (1,999 x 3), all keys distinct, `raw`
+  stored on every record, no end-marker leakage, no errors (~17.7 h). pipeline_b started automatically.
+
+---
+
 ## 2026-10-14 (18): RQ3 non-inferiority margin set (D-017)
 
 **Decision:** the author set the RQ3 margin: ES (Eq. 2), 0.02 absolute, one-sided

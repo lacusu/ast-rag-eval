@@ -684,3 +684,29 @@ D-011).
      `scripts/04_analyze.py`.
 5. A bootstrap p of 0 is printed as `<1/n_resamples`, and every test uses
    5,000 resamples.
+
+## D-018 | 2026-10-17 | Within-pipeline control for RQ3
+
+**Decision:** alongside the RQ3 test (B@T vs A@2T, D-017), report the same
+non-inferiority test within each pipeline: A@T vs A@2T and B@T vs B@2T. Same
+metric (ES, Eq. 2), margin 0.02, one-sided alpha 0.025, Holm across the two
+pairs within each pipeline.
+
+**Why:** the RQ3 comparison changes two things at once, the pipeline and the
+budget. A pass can mean B uses context more efficiently, or only that accuracy
+stops improving past some budget whichever pipeline is used. The control
+separates the two: if A also keeps its own accuracy at half the budget, a
+B@T vs A@2T pass says nothing specific about B.
+
+**Timing, to disclose:** added on 2026-10-17, after the generation results
+were read (CHANGELOG 20). It is a secondary, interpretive analysis. It does not
+change the pre-set RQ3 test, margin or decision rule.
+
+**Result at the time of adding:** A@2000 vs A@4000 passes (diff -0.003), so the
+B@2000 vs A@4000 pass reflects ES flattening above 2,000 tokens. At
+1000 vs 2000, B passes against itself (diff -0.010) and A does not (diff
+-0.018). The two halving costs were not compared directly (no
+difference-in-differences test).
+
+**Implemented:** `_noninferiority(..., title=)` in `scripts/04_analyze.py`.
+
