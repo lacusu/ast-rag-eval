@@ -15,7 +15,6 @@ k-sweep tables are secondary (D-005).
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -23,37 +22,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.analysis import SHORT, load, matched_budget_pairs, paired_at, reduced_budget_pairs
 from src.metrics import accuracy_per_1k_tokens, edit_similarity_repobench, token_efficiency_ratio
 from src.stats import bootstrap_ci, holm, mcnemar, noninferiority, paired_bootstrap
 
 RESULTS = Path("results")
-
-
-def load() -> pd.DataFrame:
-    rows = []
-    for path in sorted(RESULTS.glob("pipeline_*.jsonl")):
-        with path.open() as fh:
-            for line in fh:
-                try:
-                    rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
-    if not rows:
-        raise SystemExit("no results found - run scripts/03_run_benchmark.py first")
-    df = pd.DataFrame(rows)
-    if "mode" not in df:
-        df["mode"] = "full"
-    df["mode"] = df["mode"].fillna("full")
-    # "full" sorts before "retrieval-only", so the full record wins a duplicate key
-    df = df.sort_values("mode").drop_duplicates(subset="key", keep="first")
-    return df
-
-
-def _paired(df, k, column, by="k"):
-    a = df[(df.pipeline == "pipeline_a") & (df[by] == k)].dropna(subset=[column]).set_index("instance_id")
-    b = df[(df.pipeline == "pipeline_b") & (df[by] == k)].dropna(subset=[column]).set_index("instance_id")
-    common = a.index.intersection(b.index)
-    return a.loc[common], b.loc[common]
 
 
 N_BOOT = 5000
@@ -133,13 +106,6 @@ def _noninferiority(pairs, col="edit_similarity", margin=NI_MARGIN_ES,
               f"vs -{margin}  p={fmt_p(r['p_value'], N_BOOT)} p_holm={fmt_p(ph, N_BOOT)}  {verdict}")
 
 
-def _align(bdf, a_mask, b_mask):
-    a = bdf[a_mask].set_index("instance_id")
-    b = bdf[b_mask].set_index("instance_id")
-    common = a.index.intersection(b.index)
-    return a.loc[common], b.loc[common]
-
-
 def budget_section(bdf) -> pd.DataFrame:
     """D-011: the primary comparison, paired at the same token budget.
 
@@ -185,11 +151,7 @@ def budget_section(bdf) -> pd.DataFrame:
     summary.to_csv(RESULTS / "summary_budget.csv", index=False)
 
     metrics = METRICS_RET + (METRICS_GEN if has_gen else [])
-    budgets = sorted(bdf.budget.unique())
-    is_a, is_b = bdf.pipeline == "pipeline_a", bdf.pipeline == "pipeline_b"
-
-    pairs = [(f"T={t}", *_align(bdf, is_a & (bdf.budget == t), is_b & (bdf.budget == t)))
-             for t in budgets]
+    pairs = matched_budget_pairs(bdf)
     _family("Paired tests at matched budget (Holm across budgets)", pairs, metrics)
 
     # Saturation: where either pipeline fits its whole pool, both see the same
@@ -204,8 +166,7 @@ def budget_section(bdf) -> pd.DataFrame:
     # RQ3: can B keep A's accuracy on a reduced budget? B at T against A at 2T,
     # same instances. Reported as a CI on B@T - A@2T; whether that is
     # "maintained" depends on a non-inferiority margin the author sets.
-    half = [(f"B@{t} vs A@{2 * t}", *_align(bdf, is_a & (bdf.budget == 2 * t), is_b & (bdf.budget == t)))
-            for t in budgets if 2 * t in budgets]
+    half = reduced_budget_pairs(bdf)
     _family("RQ3 — reduced budget: B at T vs A at 2T (diff = B@T - A@2T; Holm across pairs)",
             half, metrics)
     for lab, a, b in half:
@@ -216,17 +177,15 @@ def budget_section(bdf) -> pd.DataFrame:
         # Control (D-018): does a pipeline keep its own accuracy at half the
         # budget? If A@T passes against A@2T too, a B@T vs A@2T pass reflects
         # accuracy flattening with budget, not something specific to B.
-        for name, is_p in (("A", is_a), ("B", is_b)):
-            ctrl = [(f"{name}@{t} vs {name}@{2 * t}",
-                     *_align(bdf, is_p & (bdf.budget == 2 * t), is_p & (bdf.budget == t)))
-                    for t in budgets if 2 * t in budgets]
-            _noninferiority(ctrl, title=f"Control, within pipeline {name} "
-                                        f"(diff = {name}@T - {name}@2T)")
+        for pipeline, name in SHORT.items():
+            _noninferiority(reduced_budget_pairs(bdf, full=pipeline, reduced=pipeline),
+                            title=f"Control, within pipeline {name} "
+                                  f"(diff = {name}@T - {name}@2T)")
     return summary
 
 
 def main() -> None:
-    df = load()
+    df = load(RESULTS)
     if "gold_coverage" in df.columns:          # D-009; absent from pilot runs
         df["gold_full"] = (df.gold_coverage >= 1.0).astype(int)
     bdf = None
@@ -263,7 +222,7 @@ def main() -> None:
 
     print("\n### Paired tests — retrieval exact match\n")
     for k in sorted(df.k.unique()):
-        a, b = _paired(df, k, "retrieval_em")
+        a, b = paired_at(df, k, "retrieval_em")
         if len(a) < 30:
             print(f"  k={k}: only {len(a)} paired instances - skipping")
             continue
@@ -276,7 +235,7 @@ def main() -> None:
     if "gold_coverage" in df.columns:
         print("\n### Paired tests — gold line coverage (D-009)\n")
         for k in sorted(df.k.unique()):
-            a, b = _paired(df, k, "gold_coverage")
+            a, b = paired_at(df, k, "gold_coverage")
             if len(a) < 30:
                 print(f"  k={k}: only {len(a)} paired instances - skipping")
                 continue
@@ -290,7 +249,7 @@ def main() -> None:
     if has_gen:
         print("\n### Paired tests — generation\n")
         for k in sorted(df.dropna(subset=["edit_similarity"]).k.unique()):
-            a, b = _paired(df, k, "edit_similarity")
+            a, b = paired_at(df, k, "edit_similarity")
             if len(a) < 30:
                 print(f"  k={k}: only {len(a)} paired instances - skipping")
                 continue

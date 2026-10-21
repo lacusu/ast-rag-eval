@@ -6,6 +6,44 @@ records what was changed, why, and what was deliberately not changed.
 
 ---
 
+## 2026-10-21 (23): Analysis pairing moved behind tests
+
+No behaviour change. Every paired test runs on frames aligned by instance; that
+alignment had no tests, and a pairing error would report a different comparison
+without raising.
+
+**Added**
+- `src/analysis.py`: `load`, `align`, `paired_at` (k-sweep), `matched_budget_pairs`
+  (D-011), `reduced_budget_pairs` (RQ3 B@T vs A@2T, and with `full == reduced` the
+  D-018 within-pipeline control). Moved verbatim in behaviour from the script.
+- `tests/test_analysis.py`, 14 tests: pairs never cross budgets or swap pipelines;
+  the difference is b - a, i.e. B@T - A@2T for RQ3; a T without a 2T is skipped;
+  only instances present on both sides are kept; an instance missing a metric on
+  one side is dropped; full beats retrieval-only on a shared key; torn line skipped;
+  `manifest.jsonl` not read as results.
+
+**Changed**
+- `scripts/04_analyze.py`: `load`, `_align`, `_paired` and the inline pair building
+  removed; it now calls `src/analysis.py`. Formatting and statistics unchanged.
+
+**Verification**
+- `04_analyze.py` run before and after on a scratch copy of the `pipeline_*.jsonl`
+  files: stdout (144 lines), `summary.csv` and `summary_budget.csv` byte-identical.
+  `results/` itself was not written.
+- `pytest` — 76 passed (62 before + 14).
+- Mutation check: swapping the two sides in `reduced_budget_pairs` fails 3 tests.
+
+**Not done**
+- No DECISIONS entry: no methodological choice was made.
+- Noticed, not changed (code produced the results; spot-check pending): the
+  `breadcrumbs` flag is passed separately to the chunker, index, prompt builder and
+  two token counts in `runner.py`; the k/budget selection is an inline branch in the
+  runner loop; generators expose `last_raw`/`last_stats` as side attributes read
+  with `getattr`; `ChromaIndex` has no caller since D-002; `runner.py` reads the AST
+  chunker's counters via `hasattr` (logging only).
+
+---
+
 ## 2026-10-17 (22): Full-sample chunk-statistics table
 
 **Added**
