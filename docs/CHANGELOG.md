@@ -6,6 +6,35 @@ records what was changed, why, and what was deliberately not changed.
 
 ---
 
+## 2026-10-21 (24): Reproducibility spot-check
+
+**What was run:** the first 25 instances of the sample, both pipelines, budget retrieval
+(500-4000) and generation (1000/2000/4000), re-run with `src.runner.run` from commit
+`3fe2175` into scratch files (not `results/`; no manifest line), offline, same cache.
+Started 2026-10-17 ~06:30, ~25 min.
+
+**Result: identical.** 400 records (125 + 125 retrieval, 75 + 75 generation), every field
+except timings matched `results/`: retrieval EM, gold coverage, token counts, chunk
+counts, `generated`, `raw`, `gen_tokens`, metrics. Chunking, embedding, exact search,
+budget selection and greedy MLX decoding are deterministic on this machine.
+
+**Also checked:** after the analysis refactor (`f6f8d60`, CHANGELOG 23),
+`scripts/04_analyze.py` prints exactly the same output as before it. `pytest tests` 76 passed.
+
+**Re-verified 2026-10-21 (separate session, after CHANGELOG 23):** the scratch run completed
+(log ends 25/25 on the last pass); an independent field-by-field comparison found all 400
+keys in `results/` and no difference outside `chunk_seconds`/`gen_seconds`. No re-run needed:
+`git diff 3fe2175 HEAD` is empty on the run path (runner, chunkers, embed, index, generate,
+data, tokens, metrics, config, configs, `03_run_benchmark.py`); CHANGELOG 23 touched analysis only.
+It also covers the manifest showing 2-7 dirty files at `170a81b` when generation ran: clean
+committed code reproduces the records. Re-run only if that diff stops being empty.
+
+**Limits:** same machine, same environment; says nothing about another Mac, other
+package versions or another GPU. The scratch script and log stay in the session
+scratchpad and are not evidence.
+
+---
+
 ## 2026-10-21 (23): Analysis pairing moved behind tests
 
 No behaviour change. Every paired test runs on frames aligned by instance; that
