@@ -351,7 +351,7 @@ reads a dataset and writes JSONL.
 | Baseline chunking | `langchain-text-splitters` | 0.2 | `RecursiveCharacterTextSplitter` exactly as the proposal specifies |
 | Tokenisation | `transformers` | 4.44 | The generator's own tokenizer, so token counts are the real thing |
 | Embeddings | `sentence-transformers` | 3.0 | Runs `jina-embeddings-v2-base-code` on Apple MPS |
-| Vector search | `numpy` (primary), `chromadb` (variant) | 1.26 / 0.5 | Exact cosine is deterministic and fast at per-instance scale; Chroma only if D-002 forces repository-scale indexes |
+| Vector search | `numpy` (primary), `chromadb` (variant) | 1.26 / 0.5 | Exact cosine is deterministic and fast at per-instance scale; selected by `index.backend` (D-019). Chroma retained for the repository-scale variant D-002 rejected |
 | Local inference | `mlx-lm` | 0.18 | Apple Silicon GPU. Replaces the proposal's vLLM |
 | Edit distance | `rapidfuzz` | 3.9 | C++ Levenshtein; pure-Python is too slow at 20,000 comparisons |
 | Statistics | `scipy`, `numpy` | 1.13 | Exact binomial test for McNemar; bootstrap written directly |

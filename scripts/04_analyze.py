@@ -311,5 +311,31 @@ def main() -> None:
     print(f"\n  saved -> {out}\n  saved -> {RESULTS / 'summary.csv'}")
 
 
+class _Tee:
+
+    def __init__(self, *streams):
+        self._streams = streams
+
+    def write(self, data):
+        for st in self._streams:
+            st.write(data)
+        return len(data)
+
+    def flush(self):
+        for st in self._streams:
+            st.flush()
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+
+    report = RESULTS / "analysis_report.txt"
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    with report.open("w", encoding="utf-8") as fh:
+        real = sys.stdout
+        sys.stdout = _Tee(real, fh)
+        try:
+            main()
+        finally:
+            sys.stdout = real
+    print(f"  saved -> {report}")

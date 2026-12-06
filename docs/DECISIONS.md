@@ -710,3 +710,99 @@ difference-in-differences test).
 
 **Implemented:** `_noninferiority(..., title=)` in `scripts/04_analyze.py`.
 
+---
+
+## D-019 | 2026-10-27 | The index backend is named honestly in the configuration
+
+**Decision.** `configs/base.yaml` now sets `index.backend: memory`, and the value
+is honoured by a new factory, `src/index.py::build_index`, which `src/runner.py`
+and `scripts/02_smoke_test.py` call instead of constructing `InMemoryIndex`
+directly.
+
+**Why.** The configuration previously declared `backend: chroma` while every run
+used the in-memory exact-cosine index, because the runner ignored the key. The
+discrepancy was recorded as "noticed, not changed" (CHANGELOG 25) and flagged in
+two places in `ONBOARDING.md`. It became a defect worth fixing once the
+Methodology chapter began describing the retrieval configuration: a thesis that
+states exact cosine search while the committed configuration names a vector
+database invites exactly the kind of challenge that is expensive to answer in a
+viva.
+
+**Behaviour is unchanged.** `memory` returns `InMemoryIndex`, which is what every
+reported run already used, so no result in `results/` is affected and no re-run
+is required. `ChromaIndex` is retained and reachable by setting the key to
+`chroma`; it has no reported caller and belongs to the repository-scale variant
+that D-002 rejected. An unknown backend now raises rather than failing silently.
+
+**Verification.** The factory returns `InMemoryIndex` under the committed
+configuration and rejects an unknown value; the end-to-end harness run
+(`tests/e2e/run_e2e.py --n 20 --corpus large`) passes through the real runner,
+including the resume check and the budget sweep; 32 unit tests pass in the
+sandbox, with three modules skipped there only because `pytest` is not
+importable in that environment. Run `pytest tests/ -q` in the project venv to
+confirm the full suite.
+
+**Scope note.** This is a configuration-honesty fix made after the code freeze
+for results. It changes no computation. It is recorded here because the
+Methodology chapter cites the configuration as evidence of what was held
+constant, and that evidence must be accurate.
+
+---
+
+## D-020 | 2026-10-31 | No difference-in-differences test; the interval is reported descriptively
+
+**Decision.** The two within-pipeline halving costs recorded in D-018 are *not*
+compared by a formal hypothesis test. Chapter 5 reports the difference and its
+bootstrap interval as a post-hoc, exploratory observation, explicitly labelled
+as outside the pre-registered design, and draws no significance conclusion from
+it. The pre-registered per-pipeline non-inferiority results stand as the
+section's claim.
+
+**The quantity.** Edit similarity (Eq. 2), halving from T = 2000 to T = 1000,
+paired over the same 1,999 instances:
+
+| | |
+|---|---:|
+| Halving cost, Pipeline B | -0.0096 |
+| Halving cost, Pipeline A | -0.0177 |
+| Difference in differences | **+0.0081** |
+| SD of the per-instance difference | 0.2119 |
+| Standard error | 0.0047 |
+| 95% interval (normal approximation) | **[-0.0012, +0.0174]** |
+| z | 1.71 |
+
+**Why no test.** Three reasons, in order of weight.
+
+1. *It cannot resolve the question.* The interval contains zero. A paired
+   bootstrap would return p of roughly 0.09 and change no claim. The design
+   resolves effects of about 0.009 ES and the observed effect is 0.008, so it
+   sits just below the resolution of this experiment. Reaching significance at
+   this effect size would need about 2,630 paired instances, 31% more than were
+   sampled.
+2. *It would be post-hoc.* The non-inferiority margin of 0.02 ES was fixed in
+   D-017 on 2026-10-14, before any D-014 generation result existed, and that
+   pre-registration is the strongest methodological property of the analysis.
+   Introducing an unregistered test after seeing the results weakens it, and a
+   post-hoc test that returns a null result reads as a failed search rather than
+   as evidence.
+3. *The claim does not need it.* The finding Chapter 5 asserts is
+   per-pipeline: B at T = 1000 is non-inferior to B at T = 2000 (-0.010),
+   while the same test does not establish non-inferiority for A (-0.018). Each
+   is a pre-registered result in its own right.
+
+**No result was peeked at to make this decision.** The point estimate of 0.0081
+is arithmetic on means already present in `results/summary_budget.csv`
+(0.0177 - 0.0096) and already reported. The only quantity computed for this
+decision was the standard error, which is a precision property of the design and
+carries no information about direction or magnitude.
+
+**Consequence for Chapter 5.** The 46% token-reduction headline is withdrawn.
+D-018 establishes that A at T = 2000 is itself non-inferior to A at T = 4000
+(-0.003), so the B@2000 against A@4000 comparison reflects the task saturating
+above 2,000 tokens rather than a property of Pipeline B. Saturation is reported
+separately in 5.4 as a characteristic of the problem, with the 34% saturated
+share at T = 4000. The author fixed this framing on 2026-10-31.
+
+**Consequence for Chapter 6.** The resolution limit above is recorded as a
+quantified limitation and as future work, replacing a bare statement that the
+comparison was not tested.

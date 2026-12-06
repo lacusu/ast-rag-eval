@@ -14,3 +14,16 @@ _to_delete/
 thesis/figures/*.png
 
 .idea/
+thesis/build/
+thesis/references/pdf/
+
+# Thesis document and its tooling live outside this repository
+thesis/
+docs/WRITING_PLAN.md
+tests/test_document_hygiene.py
+results/fig_paired_differences.png
+# Local tooling
+.codegraph/
+.envrc
+.claude/settings.local.json
+validation/*.budget*.jsonl

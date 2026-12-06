@@ -6,6 +6,45 @@ records what was changed, why, and what was deliberately not changed.
 
 ---
 
+## 2026-10-27 (26): Index backend named honestly; Methodology 3.1-3.2.4 drafted
+
+**Changed:** `configs/base.yaml` `index.backend` from `chroma` to `memory`; added
+`src/index.py::build_index` and wired `src/runner.py` and
+`scripts/02_smoke_test.py` to it. Behaviour is unchanged - `memory` returns the
+same `InMemoryIndex` every reported run used - so no result is affected. An
+unknown backend now raises instead of being ignored. Recorded as D-019; this
+closes the "noticed, not changed" item from CHANGELOG 25.
+
+**Verified:** factory returns `InMemoryIndex` under the committed config and
+rejects an unknown value; `tests/e2e/run_e2e.py --n 20 --corpus large` passes
+through the real runner including resume and the budget sweep; 32 unit tests
+pass in the sandbox (three modules skipped there for want of `pytest`).
+Re-run `pytest tests/ -q` in the venv to confirm the full suite.
+
+**Added:** `thesis/chapters/03_methodology.md` sections 3.1 to 3.2.4 (1,717
+words), `thesis/outlines/03_methodology_outline.md`, `thesis/STRUCTURE.md`
+(audit against the official LJMU sources), `thesis/CITATIONS.md`,
+`thesis/scripts/check_citations.py`, and the pandoc build pipeline under `thesis/`.
+
+**Open:** four `[@PLACEHOLDER*]` citations in Chapter 3 await real Mendeley keys.
+
+---
+
+## 2026-10-24 (25): Beginner onboarding guide
+
+**Added:** `docs/ONBOARDING.md`, a plain-English guide for a junior reader: concepts,
+one instance traced through `src/runner.py`, a repository map, the tech stack, D-001..D-018
+in one line each, current status, and a glossary. Numbers are quoted from `results/` only;
+nothing from `validation/`. No code, config or results changed.
+
+**Not verified:** the RQ wording (taken from repo sources, not the proposal PDF) and
+Qwen's 32k context window (taken from D-010, not the model card).
+
+**Noticed, not changed:** `configs/base.yaml` sets `index.backend: chroma`, but
+`src/runner.py:128` always uses `InMemoryIndex` (see also CHANGELOG 23).
+
+---
+
 ## 2026-10-21 (24): Reproducibility spot-check
 
 **What was run:** the first 25 instances of the sample, both pipelines, budget retrieval

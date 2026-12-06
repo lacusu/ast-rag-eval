@@ -1,0 +1,144 @@
+
+loaded 19990 records  (0 full, 19990 retrieval-only)
+
+### PRIMARY — matched token budget (D-011)
+
+  fill = context_tokens / budget; empty = no chunk fits; saturated = the whole pool fits
+  ter_retrieval = context tokens per unit retrieval EM (proposal Eq. 3; lower is better)
+
+  pipeline  budget    n  context_tokens      fill  n_retrieved     empty  saturated  retrieval_em  gold_coverage  gold_full  edit_similarity  generation_em  es_repobench  ter_retrieval  ret_per_1k  es_per_1k
+pipeline_a     500 1999         374.517     0.749        1.378     0.039      0.058         0.166          0.196      0.166              NaN            NaN           NaN       2261.810       0.442        NaN
+pipeline_a    1000 1999         802.093     0.802        2.722     0.000      0.156         0.242          0.311      0.265            0.461          0.161         0.565       3312.777       0.302      0.574
+pipeline_a    2000 1999        1573.378     0.787        4.940     0.000      0.244         0.314          0.434      0.370            0.478          0.179         0.581       5008.253       0.200      0.304
+pipeline_a    3000 1999        2303.976     0.768        6.925     0.000      0.297         0.358          0.515      0.441              NaN            NaN           NaN       6441.467       0.155        NaN
+pipeline_a    4000 1999        2991.498     0.748        8.779     0.000      0.342         0.389          0.580      0.492            0.481          0.186         0.582       7696.273       0.130      0.161
+pipeline_b     500 1999         338.601     0.677        1.818     0.054      0.057         0.167          0.196      0.169              NaN            NaN           NaN       2032.622       0.492        NaN
+pipeline_b    1000 1999         803.950     0.804        3.828     0.000      0.156         0.253          0.322      0.273            0.466          0.168         0.569       3182.368       0.314      0.579
+pipeline_b    2000 1999        1607.611     0.804        7.344     0.000      0.244         0.325          0.447      0.371            0.475          0.177         0.577       4951.641       0.202      0.296
+pipeline_b    3000 1999        2342.251     0.781       10.577     0.000      0.302         0.369          0.528      0.436              NaN            NaN           NaN       6344.390       0.158        NaN
+pipeline_b    4000 1999        3028.003     0.757       13.649     0.000      0.340         0.404          0.593      0.489            0.481          0.183         0.582       7491.309       0.133      0.159
+
+### Paired tests at matched budget (Holm across budgets)
+
+  retrieval EM
+    T=500                  n=1999  diff(B-A)=+0.0010 [-0.0050,+0.0070] p=0.8714 p_holm=0.8714  A-only 18, B-only 20
+    T=1000                 n=1999  diff(B-A)=+0.0105 [+0.0025,+0.0185] p=0.0154 p_holm=0.0309  A-only 24, B-only 45
+    T=2000                 n=1999  diff(B-A)=+0.0105 [+0.0030,+0.0180] p=0.0086 p_holm=0.0305  A-only 19, B-only 40
+    T=3000                 n=1999  diff(B-A)=+0.0115 [+0.0035,+0.0195] p=0.0076 p_holm=0.0305  A-only 23, B-only 46
+    T=4000                 n=1999  diff(B-A)=+0.0155 [+0.0065,+0.0250] p=0.0015 p_holm=0.0076  A-only 30, B-only 61
+  gold coverage
+    T=500                  n=1999  diff(B-A)=-0.0004 [-0.0069,+0.0063] p=0.9064 p_holm=0.9064  
+    T=1000                 n=1999  diff(B-A)=+0.0115 [+0.0036,+0.0202] p=0.0032 p_holm=0.0096  
+    T=2000                 n=1999  diff(B-A)=+0.0138 [+0.0065,+0.0211] p=0.0008 p_holm=0.0032  
+    T=3000                 n=1999  diff(B-A)=+0.0132 [+0.0051,+0.0215] p=0.0004 p_holm=0.0020  
+    T=4000                 n=1999  diff(B-A)=+0.0137 [+0.0042,+0.0231] p=0.0044 p_holm=0.0096  
+  ES (Eq. 2)
+    T=1000                 n=1999  diff(B-A)=+0.0050 [-0.0026,+0.0127] p=0.1964 p_holm=0.5892  
+    T=2000                 n=1999  diff(B-A)=-0.0031 [-0.0104,+0.0042] p=0.3756 p_holm=0.7512  
+    T=4000                 n=1999  diff(B-A)=-0.0004 [-0.0077,+0.0066] p=0.9152 p_holm=0.9152  
+  generation EM
+    T=1000                 n=1999  diff(B-A)=+0.0070 [-0.0025,+0.0165] p=0.1797 p_holm=0.5390  A-only 40, B-only 54
+    T=2000                 n=1999  diff(B-A)=-0.0025 [-0.0110,+0.0060] p=0.6353 p_holm=1.0000  A-only 38, B-only 33
+    T=4000                 n=1999  diff(B-A)=-0.0030 [-0.0115,+0.0055] p=0.5666 p_holm=1.0000  A-only 41, B-only 35
+  ES (RepoBench form)
+    T=1000                 n=1999  diff(B-A)=+0.0041 [-0.0026,+0.0109] p=0.2308 p_holm=0.6924  
+    T=2000                 n=1999  diff(B-A)=-0.0038 [-0.0102,+0.0027] p=0.2420 p_holm=0.6924  
+    T=4000                 n=1999  diff(B-A)=-0.0004 [-0.0070,+0.0057] p=0.8904 p_holm=0.8904  
+
+### Same tests, unsaturated instances only (neither pipeline fits its whole pool)
+
+  retrieval EM
+    T=500 unsaturated      n=1883  diff(B-A)=+0.0037 [-0.0021,+0.0096] p=0.2962 p_holm=0.2962  A-only 13, B-only 20
+    T=1000 unsaturated     n=1686  diff(B-A)=+0.0154 [+0.0065,+0.0249] p=0.0011 p_holm=0.0021  A-only 17, B-only 43
+    T=2000 unsaturated     n=1510  diff(B-A)=+0.0199 [+0.0113,+0.0285] p=<0.0001 p_holm=<0.0001  A-only 7, B-only 37
+    T=3000 unsaturated     n=1393  diff(B-A)=+0.0223 [+0.0122,+0.0323] p=<0.0001 p_holm=<0.0001  A-only 10, B-only 41
+    T=4000 unsaturated     n=1314  diff(B-A)=+0.0320 [+0.0198,+0.0441] p=<0.0001 p_holm=<0.0001  A-only 15, B-only 57
+  gold coverage
+    T=500 unsaturated      n=1883  diff(B-A)=+0.0006 [-0.0059,+0.0074] p=0.8476 p_holm=0.8476  
+    T=1000 unsaturated     n=1686  diff(B-A)=+0.0159 [+0.0067,+0.0257] p=0.0016 p_holm=0.0036  
+    T=2000 unsaturated     n=1510  diff(B-A)=+0.0218 [+0.0124,+0.0312] p=<0.0002 p_holm=<0.0002  
+    T=3000 unsaturated     n=1393  diff(B-A)=+0.0217 [+0.0105,+0.0334] p=<0.0002 p_holm=<0.0002  
+    T=4000 unsaturated     n=1314  diff(B-A)=+0.0249 [+0.0110,+0.0392] p=0.0012 p_holm=0.0036  
+  ES (Eq. 2)
+    T=1000 unsaturated     n=1686  diff(B-A)=+0.0051 [-0.0038,+0.0141] p=0.2584 p_holm=0.7752  
+    T=2000 unsaturated     n=1510  diff(B-A)=-0.0028 [-0.0114,+0.0063] p=0.5540 p_holm=1.0000  
+    T=4000 unsaturated     n=1314  diff(B-A)=-0.0014 [-0.0111,+0.0083] p=0.7844 p_holm=1.0000  
+  generation EM
+    T=1000 unsaturated     n=1686  diff(B-A)=+0.0077 [-0.0036,+0.0190] p=0.2132 p_holm=0.6395  A-only 40, B-only 53
+    T=2000 unsaturated     n=1510  diff(B-A)=-0.0013 [-0.0119,+0.0093] p=0.9007 p_holm=1.0000  A-only 33, B-only 31
+    T=4000 unsaturated     n=1314  diff(B-A)=-0.0030 [-0.0145,+0.0084] p=0.7035 p_holm=1.0000  A-only 33, B-only 29
+  ES (RepoBench form)
+    T=1000 unsaturated     n=1686  diff(B-A)=+0.0042 [-0.0036,+0.0122] p=0.3084 p_holm=0.9252  
+    T=2000 unsaturated     n=1510  diff(B-A)=-0.0040 [-0.0116,+0.0042] p=0.3516 p_holm=0.9252  
+    T=4000 unsaturated     n=1314  diff(B-A)=-0.0014 [-0.0103,+0.0071] p=0.7584 p_holm=0.9252  
+
+### RQ3 — reduced budget: B at T vs A at 2T (diff = B@T - A@2T; Holm across pairs)
+
+  retrieval EM
+    B@500 vs A@1000        n=1999  diff(B-A)=-0.0755 [-0.0880,-0.0635] p=<0.0001 p_holm=<0.0001  A-only 158, B-only 7
+    B@1000 vs A@2000       n=1999  diff(B-A)=-0.0615 [-0.0730,-0.0500] p=<0.0001 p_holm=<0.0001  A-only 133, B-only 10
+    B@2000 vs A@4000       n=1999  diff(B-A)=-0.0640 [-0.0755,-0.0530] p=<0.0001 p_holm=<0.0001  A-only 135, B-only 7
+  gold coverage
+    B@500 vs A@1000        n=1999  diff(B-A)=-0.1148 [-0.1280,-0.1022] p=<0.0002 p_holm=<0.0002  
+    B@1000 vs A@2000       n=1999  diff(B-A)=-0.1115 [-0.1236,-0.0996] p=<0.0002 p_holm=<0.0002  
+    B@2000 vs A@4000       n=1999  diff(B-A)=-0.1321 [-0.1446,-0.1202] p=<0.0002 p_holm=<0.0002  
+  ES (Eq. 2)
+    B@1000 vs A@2000       n=1999  diff(B-A)=-0.0127 [-0.0207,-0.0051] p=0.0008 p_holm=0.0016  
+    B@2000 vs A@4000       n=1999  diff(B-A)=-0.0061 [-0.0140,+0.0018] p=0.1280 p_holm=0.1280  
+  generation EM
+    B@1000 vs A@2000       n=1999  diff(B-A)=-0.0115 [-0.0215,-0.0015] p=0.0313 p_holm=0.0626  A-only 64, B-only 41
+    B@2000 vs A@4000       n=1999  diff(B-A)=-0.0090 [-0.0180,+0.0000] p=0.0630 p_holm=0.0630  A-only 51, B-only 33
+  ES (RepoBench form)
+    B@1000 vs A@2000       n=1999  diff(B-A)=-0.0115 [-0.0186,-0.0047] p=0.0008 p_holm=0.0016  
+    B@2000 vs A@4000       n=1999  diff(B-A)=-0.0049 [-0.0120,+0.0021] p=0.1616 p_holm=0.1616  
+    B@500 vs A@1000        mean context tokens  B     339  A     802  (B/A = 0.42)
+    B@1000 vs A@2000       mean context tokens  B     804  A    1573  (B/A = 0.51)
+    B@2000 vs A@4000       mean context tokens  B    1608  A    2991  (B/A = 0.54)
+
+  RQ3 non-inferiority on ES (Eq. 2): margin 0.02, one-sided alpha 0.025, Holm across pairs
+    B@1000 vs A@2000       n=1999  diff=-0.0127 lower95=-0.0207 vs -0.02  p=0.0378 p_holm=0.0378  not shown
+    B@2000 vs A@4000       n=1999  diff=-0.0061 lower95=-0.0140 vs -0.02  p=<0.0002 p_holm=<0.0002  NON-INFERIOR
+
+  Control, within pipeline A (diff = A@T - A@2T): margin 0.02, one-sided alpha 0.025, Holm across pairs
+    A@1000 vs A@2000       n=1999  diff=-0.0177 lower95=-0.0255 vs -0.02  p=0.2854 p_holm=0.2854  not shown
+    A@2000 vs A@4000       n=1999  diff=-0.0029 lower95=-0.0095 vs -0.02  p=<0.0002 p_holm=<0.0002  NON-INFERIOR
+
+  Control, within pipeline B (diff = B@T - B@2T): margin 0.02, one-sided alpha 0.025, Holm across pairs
+    B@1000 vs B@2000       n=1999  diff=-0.0096 lower95=-0.0170 vs -0.02  p=0.0026 p_holm=0.0026  NON-INFERIOR
+    B@2000 vs B@4000       n=1999  diff=-0.0057 lower95=-0.0123 vs -0.02  p=<0.0002 p_holm=<0.0002  NON-INFERIOR
+
+### SECONDARY — retrieval and token footprint, full k-sweep (matched k, D-005)
+
+  pipeline  k    n  context_tokens  n_chunks  retrieval_em  gold_coverage  gold_full  ter_retrieval  ret_per_1k
+pipeline_a  1 1999         350.310    33.620         0.094          0.125      0.094       3744.759       0.267
+pipeline_a  3 1999        1030.012    33.620         0.216          0.303      0.245       4766.188       0.210
+pipeline_a  5 1999        1655.836    33.620         0.283          0.410      0.339       5848.087       0.171
+pipeline_a 10 1999        3061.180    33.620         0.374          0.569      0.480       8191.833       0.122
+pipeline_a 20 1999        5377.835    33.620         0.465          0.736      0.648      11559.454       0.087
+pipeline_b  1 1999         261.444    59.349         0.090          0.109      0.090       2919.698       0.343
+pipeline_b  3 1999         745.612    59.349         0.203          0.262      0.211       3680.195       0.272
+pipeline_b  5 1999        1170.464    59.349         0.260          0.351      0.277       4508.202       0.222
+pipeline_b 10 1999        2119.771    59.349         0.338          0.484      0.389       6268.376       0.160
+pipeline_b 20 1999        3713.783    59.349         0.419          0.629      0.511       8859.013       0.113
+
+### Paired tests — retrieval exact match
+
+  k=1   n=1999  diff(B-A)=-0.0040 [-0.0090,+0.0010]  McNemar p=0.1849 (A-only 18, B-only 10)
+  k=3   n=1999  diff(B-A)=-0.0135 [-0.0220,-0.0050]  McNemar p=0.0024 (A-only 51, B-only 24)
+  k=5   n=1999  diff(B-A)=-0.0235 [-0.0325,-0.0150]  McNemar p=<0.0001 (A-only 62, B-only 15)
+  k=10  n=1999  diff(B-A)=-0.0355 [-0.0450,-0.0260]  McNemar p=<0.0001 (A-only 85, B-only 14)
+  k=20  n=1999  diff(B-A)=-0.0460 [-0.0565,-0.0360]  McNemar p=<0.0001 (A-only 103, B-only 11)
+
+### Paired tests — gold line coverage (D-009)
+
+  k=1   n=1999  coverage diff(B-A)=-0.0158 [-0.0222,-0.0093] p=<0.0002  | fully covered McNemar p=0.1849
+  k=3   n=1999  coverage diff(B-A)=-0.0408 [-0.0499,-0.0313] p=<0.0002  | fully covered McNemar p=<0.0001
+  k=5   n=1999  coverage diff(B-A)=-0.0590 [-0.0682,-0.0496] p=<0.0002  | fully covered McNemar p=<0.0001
+  k=10  n=1999  coverage diff(B-A)=-0.0852 [-0.0961,-0.0745] p=<0.0002  | fully covered McNemar p=<0.0001
+  k=20  n=1999  coverage diff(B-A)=-0.1070 [-0.1184,-0.0958] p=<0.0002  | fully covered McNemar p=<0.0001
+
+### Generation
+  not run yet — retrieval-only results so far
+
+  saved -> results/fig_accuracy_vs_tokens.png
+  saved -> results/summary.csv

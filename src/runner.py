@@ -34,7 +34,7 @@ from .chunkers import build_chunker
 from .data import context_paths, context_snippets, gold_snippet, instance_id, load_instances
 from .embed import Embedder
 from .generate import build_generator, build_prompt
-from .index import InMemoryIndex, select_within_budget
+from .index import build_index, select_within_budget
 from .metrics import edit_similarity, exact_match, gold_line_coverage, retrieval_exact_match
 from .tokens import TokenCounter
 
@@ -125,7 +125,7 @@ def run(
             if not chunks:
                 continue
 
-            index = InMemoryIndex(embedder)
+            index = build_index(cfg, embedder)
             index.add(chunks, breadcrumbs=breadcrumbs)
 
             prefix = row.get("cropped_code") or ""

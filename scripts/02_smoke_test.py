@@ -22,7 +22,7 @@ from src.config import load_config
 from src.data import context_paths, context_snippets, gold_snippet, load_instances
 from src.embed import Embedder
 from src.generate import build_generator, build_prompt
-from src.index import InMemoryIndex
+from src.index import build_index
 from src.metrics import edit_similarity, gold_line_coverage, retrieval_exact_match
 from src.runner import snippet_path
 from src.tokens import TokenCounter
@@ -63,7 +63,7 @@ def main() -> None:
                 c.meta["snippet_index"] = i          # as in src/runner.py (D-014)
                 chunks.append(c)
 
-        index = InMemoryIndex(embedder)
+        index = build_index(cfg, embedder)
         index.add(chunks, breadcrumbs=cfg["chunking"]["breadcrumbs"])
         hits = index.search("\n".join(prefix.splitlines()[-30:]), args.k)
         retrieved = [c for c, _ in hits]

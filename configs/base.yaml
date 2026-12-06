@@ -21,7 +21,12 @@ embedding:
   max_seq_length: 2048
 
 index:
-  backend: chroma
+  # Exact cosine over an in-memory normalised matrix. Deterministic, and faster
+  # than an approximate index at per-instance pool sizes. This is what every
+  # reported run used; the key is honoured by src/index.py::build_index (D-019).
+  backend: memory
+  # Used only if backend is set to "chroma" - the repository-scale variant
+  # that D-002 rejected. No reported run uses it.
   persist_dir: ./chroma
   distance: cosine
 

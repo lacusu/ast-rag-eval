@@ -97,3 +97,23 @@ class ChromaIndex:
             if chunk is not None:
                 out.append((chunk, 1.0 - float(dist)))
         return out
+
+
+def build_index(cfg: dict, embedder, collection: str = "chunks"):
+    """Construct the index named by `index.backend` in the configuration.
+
+    "memory" is exact cosine over an in-memory normalised matrix: deterministic,
+    and faster than building an approximate index at per-instance pool sizes.
+    "chroma" is retained for the repository-scale variant that D-002 rejected;
+    it is not used by any reported run.
+
+    The factory exists so that the configuration describes what actually runs.
+    Before this, `base.yaml` named chroma while the runner always built the
+    in-memory index, which made the configuration misleading (D-019).
+    """
+    backend = cfg.get("index", {}).get("backend", "memory")
+    if backend in ("memory", "exact"):
+        return InMemoryIndex(embedder)
+    if backend == "chroma":
+        return ChromaIndex(embedder, cfg, collection)
+    raise ValueError(f"unknown index backend: {backend!r}")

@@ -4,6 +4,22 @@ Implementation for the MSc thesis evaluating whether recursive AST chunking
 reduces the token footprint of repository-level code completion without
 sacrificing accuracy, benchmarked on RepoBench v1.1 (Python).
 
+## Repository layout
+
+This repository holds the experiment. The thesis document that reports it is
+written and kept outside the repository.
+
+| Path | Contents | Depends on |
+|---|---|---|
+| `src/`, `configs/`, `tests/` | pipeline code, configuration, tests | nothing outside itself |
+| `scripts/00_` … `05_` | entry points, run in order | `src/`, writes `results/` |
+| `results/` | benchmark output: the evidence the thesis reports | — |
+| `docs/` | design, decisions (D-001 …), changelog | — |
+| `validation/` | dry-run artifacts from `tests/e2e/`; not results | — |
+
+The pipeline never references the thesis; `tests/test_project_boundary.py`
+checks this, so every experiment command runs from this repository alone.
+
 ## Setup
 
 ```bash
