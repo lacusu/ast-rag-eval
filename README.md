@@ -1,33 +1,59 @@
 # Token-Efficient Code Generation: AST Parsing vs. Standard RAG
 
-Implementation for the MSc thesis evaluating whether recursive AST chunking
-reduces the token footprint of repository-level code completion without
-sacrificing accuracy, benchmarked on RepoBench v1.1 (Python).
+A controlled experiment testing whether recursive AST (structure-aware)
+chunking improves retrieval for repository-level code completion, and at what
+token cost, compared with fixed-length character chunking. Both pipelines are
+benchmarked on RepoBench v1.1 (Python) at matched token budgets.
+
+**Status:** complete. All runs reported in `results/` cover 1,999 sampled
+instances; the implementation is frozen (latest decision D-020 in `docs/DECISIONS.md`).
+
+## Dataset
+
+| | |
+|---|---|
+| Benchmark | RepoBench v1.1, Python, split `cross_file_first` |
+| Hugging Face | [`tianyang/repobench_python_v1.1`](https://huggingface.co/datasets/tianyang/repobench_python_v1.1) |
+| Official repository | [github.com/Leolty/repobench](https://github.com/Leolty/repobench) |
+| Paper | Liu, T., Xu, C. and McAuley, J. (2024) "RepoBench: Benchmarking Repository-Level Code Auto-Completion Systems", *ICLR 2024*. [arXiv:2306.03091](https://arxiv.org/abs/2306.03091) |
+| Sample | 2,000 instances drawn with seed 42 (`configs/base.yaml`); 1,999 evaluated, as the runner skips an instance with no cross-file context |
+
+The dataset is downloaded by `datasets.load_dataset` on the first run
+(`--online`); no copy is stored in this repository.
+
+## Models
+
+| Role | Model |
+|---|---|
+| Embedding (both pipelines) | [`jinaai/jina-embeddings-v2-base-code`](https://huggingface.co/jinaai/jina-embeddings-v2-base-code) |
+| Generator and tokenizer | [`Qwen/Qwen2.5-Coder-7B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct), run locally as [`mlx-community/Qwen2.5-Coder-7B-Instruct-8bit`](https://huggingface.co/mlx-community/Qwen2.5-Coder-7B-Instruct-8bit), greedy, batch size 1 |
 
 ## Repository layout
 
-This repository holds the experiment. The thesis document that reports it is
-written and kept outside the repository.
-
 | Path | Contents | Depends on |
 |---|---|---|
-| `src/`, `configs/`, `tests/` | pipeline code, configuration, tests | nothing outside itself |
+| `src/` | chunkers, embedding, index, prompt, generation, metrics, statistics | — |
+| `configs/` | `base.yaml` (everything held identical), `pipeline_a.yaml`, `pipeline_b.yaml` (the chunker only) | — |
 | `scripts/00_` … `05_` | entry points, run in order | `src/`, writes `results/` |
-| `results/` | benchmark output: the evidence the thesis reports | — |
-| `docs/` | design, decisions (D-001 …), changelog | — |
-| `validation/` | dry-run artifacts from `tests/e2e/`; not results | — |
+| `tests/` | unit tests and an end-to-end dry run with fake models (`tests/e2e/`) | `src/` |
+| `results/` | benchmark output, committed as evidence, plus earlier pilots in `results/pilot/` | — |
+| `validation/` | dry-run artifacts from `tests/e2e/`; **not results**, never cite | — |
+| `docs/` | architecture, decision log (D-001 … D-020), changelog, onboarding guide | — |
 
-The pipeline never references the thesis; `tests/test_project_boundary.py`
-checks this, so every experiment command runs from this repository alone.
+Every command below runs from a fresh clone: `src/`, `configs/` and `scripts/`
+depend only on files in this repository (guarded by
+`tests/test_project_boundary.py`).
 
 ## Setup
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-On Apple Silicon, `mlx-lm` installs automatically. Verify the GPU path works:
+The reported runs used Python 3.13 on Apple Silicon (macOS, MLX);
+`requirements.lock.txt` pins the exact versions. On Apple Silicon, `mlx-lm`
+installs automatically. Verify the GPU path works:
 
 ```bash
 python -c "import mlx.core as mx; print(mx.default_device())"   # expect Device(gpu, 0)
@@ -60,7 +86,7 @@ and debug the whole harness there first.
 ### Why step 3 is split in two
 
 Retrieval accuracy (RQ1) and token footprint (RQ2) need no LLM at all — only
-chunking, embedding and search. That half of the thesis runs over the full
+chunking, embedding and search. That half of the study runs over the full
 k-sweep and all five token budgets in about an hour per sweep. Only completion
 accuracy (RQ3) needs generation, so it runs on three budgets. Together with the decode-time stop at the first newline,
 this roughly halves the machine time for the whole study.
@@ -103,9 +129,8 @@ except the chunker.
 ```
 
 Everything downstream of the chunker consumes `Chunk` objects and cannot tell
-which chunker produced them. That is what lets the thesis claim the chunking
-strategy is the sole independent variable — and it is worth saying explicitly
-in the Methodology chapter.
+which chunker produced them. That is what makes the chunking strategy the sole
+independent variable.
 
 ### The AST chunker has three parts, and all three matter
 
@@ -123,29 +148,27 @@ performs badly. Both are covered by tests.
 `tests/test_chunkers.py::test_pipeline_configs_share_the_same_token_budget`
 asserts that both pipelines use the same chunk-token budget, the same embedding
 model, the same generator, the same decoding settings and the same breadcrumbs.
-If you change one pipeline's config, that test fails. Keep it that way — an
-examiner's first question will be whether AST only won because it retrieved more.
+If you change one pipeline's config, that test fails. Keep it that way — the
+first question any reviewer asks is whether AST only won because it retrieved more.
 
 For the same reason, the headline comparison gives both pipelines the **same
 token budget** per instance (D-011): ranked chunks are taken until the next one
 would overflow the budget. The `k`-sweep is kept as the secondary, matched-`k`
 table, because B's smaller chunks make matched `k` unfair to it (D-005).
 
-## Descoping
+## Results
 
-Both levers are one-line edits in `configs/base.yaml`:
+| File | What it holds |
+|---|---|
+| `results/summary_budget.csv` | primary table: both pipelines at matched token budgets 500–4,000 |
+| `results/summary.csv` | secondary table: the matched-`k` sweep (k = 1, 3, 5, 10, 20) |
+| `results/analysis_report.txt` | console output of `04_analyze.py`: summary tables, paired differences with 95% intervals, Holm-adjusted p-values, McNemar counts, non-inferiority |
+| `results/pipeline_*.{retrieval,budget.retrieval,budget}.jsonl` | per-instance records, one line per instance and setting |
+| `results/chunk_stats.{csv,json}` | chunk sizes, counts, splits, node types, syntactic validity |
+| `results/fig_accuracy_vs_tokens.png` | retrieval accuracy against realised context tokens |
+| `results/manifest.jsonl` | provenance of every run: package versions, git commit, model and dataset hashes |
 
-```yaml
-dataset.sample_size: 2000   ->  1000                     # halves wall-clock
-generation budgets: --budgets 1000,2000,4000 -> 1000,2000  # drops the slowest third
-```
-
-Nothing else changes. Results already written are still valid; the runner just
-stops producing new ones for the removed configurations.
-
-## Evidence
-
-`results/` is deliberately **not** gitignored. Commit every run, including
-pilots and failures — the appendix showing that a 100-instance pilot predicted
-the full run is persuasive. `docs/DECISIONS.md` is the Methodology chapter in note
-form; `NEXT.md` holds one line so the next session starts in five minutes.
+`results/` is deliberately **not** gitignored: every run is kept, including
+pilots, so any figure can be traced to the records that produced it.
+`docs/DECISIONS.md` records why each design choice was made, and
+`docs/CHANGELOG.md` what changed and when.
